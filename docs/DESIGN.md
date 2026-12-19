@@ -1,6 +1,6 @@
 # Design: Kokoro Voice for Antigravity
 
-Companion to [PRD.md](PRD.md). Describes the system as built. Updated 2026-12-13 (HTTP replaced by a Unix socket).
+Companion to [PRD.md](PRD.md). Describes the system as built. Updated 2026-12-20 (Epics 01–08, 10–13, 17).
 
 ## 1. Architecture
 
@@ -8,16 +8,19 @@ Companion to [PRD.md](PRD.md). Describes the system as built. Updated 2026-12-13
 flowchart LR
     IDE["Antigravity agent"] -- "Stop hook (JSON on stdin)" --> Hook["speak_hook.py"]
     Hook -- "read last reply" --> TR[("transcript.jsonl")]
-    Hook -- "reply (full text)" --> API
+    Hook -- "reply (source='reply')" --> API
     subgraph Svc["kokoro-tts service (launchd, ~/.kokoro-tts/kokoro.sock)"]
       API["socket server (JSON lines)"] --> Pick["pick_text(mode)"]
-      Pick --> Pending[["pending text chunks"]]
+      Pick --> Pron["apply_pronunciations()"]
+      Pron --> Pending[["pending text chunks"]]
       Pending --> Prod["producer thread (Kokoro)"]
       Prod -- "needs a free slot (max 5)" --> Ready[["ready audio files"]]
-      Ready --> Player["player thread (afplay)"]
+      Ready --> Player["player thread (afplay, SIGSTOP/SIGCONT)"]
       API --- Cfg[("~/.kokoro-tts/settings.json")]
+      API --- Hist[("in-memory history (maxlen 10)")]
+      API --- Auto["auto_muted_reasons (runtime set)"]
     end
-    Bar["menubar.py (launchd)"] -- "socket" --> API
+    Bar["menubar.py (launchd)\n+ hotkeys + recorder + context_mute"] -- "socket" --> API
     CLI["kokoro command"] -- "socket / launchctl" --> API
     User["User"] --> Bar
     User --> CLI
@@ -27,115 +30,130 @@ flowchart LR
 
 | Component | File | Role |
 |---|---|---|
-| Service | `server.py` | Model, queue engine, Unix-socket server. Run as `python server.py`. |
-| Client | `kokoro_client.py` | Standard-library client shared by hook, menu bar and CLI; also a small command-line tool. |
-| Hook | `speak_hook.py` | On `Stop`: read final reply from the transcript, send it as `reply`. Exits fast, fails silent. |
-| Menu bar app | `menubar.py` | rumps app; status, mute, mode, speed, voice, icon picker, stop, restart. Polls the service every 3 s. |
-| CLI | `deploy/kokoro` | Wraps `launchctl` and `kokoro_client.py`. |
+| Service | `server.py` | Model, FIFO queue engine, pause/resume (`SIGSTOP`/`SIGCONT`), bounded history/replay, per-source voice resolution, runtime auto-mute, Unix-socket server. |
+| Client | `kokoro_client.py` | Standard-library client shared by hook, menu bar, and CLI; also a small command-line tool. |
+| Hook | `speak_hook.py` | On `Stop`: exits early if muted/subagent/duplicate, reads final reply (falling back to `transcript_full.jsonl` when truncated), sends it with `source="reply"`. |
+| Menu bar app | `menubar.py` | `rumps` app; status + queue depth badge, mute, auto-mute submenu, mode, speed (`±0.25×` nudge), voice, icon picker, hotkeys submenu, clipboard, pause/resume, skip queued, stop, replay/recent replies, restart. Polls every 3 s. |
+| Global hotkeys | `hotkeys.py` | Carbon `RegisterEventHotKey` manager (no Accessibility needed). Persists bindings in `~/.kokoro-tts/menubar.json`. |
+| Hotkey recorder | `hotkey_recorder.py` | AppKit local key-monitor UI for live shortcut rebinding (no typing, no restart). |
+| Selection / clipboard | `selection.py` | `NSPasteboard` clipboard reader and Accessibility-guarded selection capture (hotkey disabled in menu bar until `KokoroVoice.app` packaging in Epic 16). |
+| Context auto-mute | `context_mute.py` | `EffectiveMuteState`, `ScreenLockWatcher` (`NSDistributedNotificationCenter`), CoreAudio `is_mic_active()`, best-effort `is_focus_active()` (Focus/DND), `PollingWatcher`, and pref helpers. |
+| Pronunciations | `pronunciations.py` | Shared `~/.kokoro-tts/pronunciations.yaml` loader, whole-word matcher, and toggleable built-in rules (shared with `epub2audio.py` and `pdf2audio.py`). |
+| CLI | `deploy/kokoro` | Wraps `launchctl`, `kokoro_client.py`, clipboard/stdin speaking, history/replay, and pronunciation editing. |
+| Quick Action | `deploy/services/Speak with Kokoro.workflow` | Zero-permission macOS Services menu item for selected text. |
 | Plugin | `deploy/plugin/` | `plugin.json`, `hooks.json` (Stop hook), `rules/AGENTS.md` (asks the agent for a `<speak>` summary). |
 | LaunchAgents | `deploy/*.plist` | `com.user.kokoro-tts`, `com.user.kokoro-menubar` (`RunAtLoad`, `KeepAlive`). |
-| Installer | `deploy/install.sh` | Deploys runtime, voices, LaunchAgents, plugin, CLI. Idempotent. |
+| Installer | `deploy/install.sh` | Deploys runtime, voices, LaunchAgents, plugin, Quick Action Service, and CLI. Idempotent. |
 
-## 3. Deployment layout
-Repo (source) → `install.sh` → `~/.local/share/kokoro-tts/` (copies of `server.py`, `kokoro_client.py`, `speak_hook.py`, `menubar.py`, `pyproject.toml`, `uv.lock`, `kokoro`, and a uv-managed Python 3.12 venv). The plugin's `hooks.json` is generated with absolute paths into this runtime. Per-user LaunchAgents (not system daemons) so `afplay` and the menu bar have a GUI session.
+## 3. Deployment Layout
 
-Dependencies: `kokoro`, `soundfile`, `numpy`, `rumps`, and the spaCy model `en-core-web-sm` as a direct wheel (kokoro would otherwise try `pip install` it at startup, which fails in a uv venv). All voices are pre-downloaded at install time.
+Repo (source) → `install.sh` → `~/.local/share/kokoro-tts/` (copies of `server.py`, `kokoro_client.py`, `speak_hook.py`, `hotkeys.py`, `hotkey_recorder.py`, `selection.py`, `context_mute.py`, `menubar.py`, `pronunciations.py`, `pyproject.toml`, `uv.lock`, `kokoro`, and a `uv`-managed Python 3.12 venv). The plugin's `hooks.json` is generated with absolute paths into this runtime. Per-user LaunchAgents run in the GUI session so `afplay`, Carbon hotkeys, and the menu bar work properly.
 
-## 4. Choosing what to speak
+Dependencies: `kokoro`, `soundfile`, `numpy`, `rumps`, `pyyaml`, and the spaCy model `en-core-web-sm` as a direct wheel. All voices are pre-downloaded at install time.
 
-The `reply` command (`{"cmd":"reply","text":...}`) receives the full reply. The saved `mode` decides:
+## 4. Choosing What to Speak & Cleaning
+
+The `reply` command (`{"cmd":"reply","text":...,"source":"reply"}`) receives the full reply. The saved `mode` decides:
 
 | Mode | Text |
 |---|---|
 | `summary` | Content of the first `<speak>…</speak>`; if absent, the first ~300 characters of the cleaned reply, cut at a sentence end when possible. |
-| `full` | The reply minus the `<speak>` block, capped at 6,000 characters. |
+| `full` | The reply minus the `<speak>` block (capped at 6,000 characters), followed by the `<speak>` summary. |
 
-Muted → nothing is queued. Text is then cleaned (`clean_text`): fenced code → "code block omitted", inline code/links/emphasis/tables stripped, URLs → "link".
+If manually muted or any runtime auto-mute reason is active (`is_effectively_muted(s)`), nothing is queued. Text is cleaned (`clean_text`): fenced code → `"code block omitted."`, inline code/links/emphasis/tables stripped, URLs → `"link"`, followed by `apply_pronunciations()`.
 
-## 5. Queue engine
+## 5. Voice Resolution (Per-Source)
 
-State: `pending` (deque of `(epoch, text chunk, voice, speed)`), `audio_q` (finished WAV paths), `slots = Semaphore(5)`, `epoch` counter.
+`resolve_voice(args, settings, source)` resolves voices in order:
+1. Explicit valid `args["voice"]` (in `ALL_VOICES`).
+2. Valid `settings["voice_sources"][source]`.
+3. Valid `settings["voice"]` (else default `af_heart`).
+
+Clients pass `source`: `reply` (`speak_hook.py`), `selection` / `clipboard` (`menubar.py` and CLI), `cli` (`kokoro say`), and `extension` (reserved for Epic 15).
+
+## 6. Queue Engine, Pause & History
+
+State: `pending` (deque of `(epoch, text chunk, voice, speed)`), `audio_q` (finished WAV paths), `slots = Semaphore(5)`, `epoch` counter, `paused` flag + `pause_event`, and `history` (`deque(maxlen=10)`).
 
 ```mermaid
 sequenceDiagram
-    participant H as Hook
+    participant H as Hook / Client
     participant A as Service
     participant P as Producer
     participant Q as audio_q
     participant L as Player
-    H->>A: reply(text)
-    A->>A: pick_text, clean, split into chunks, append to pending
+    H->>A: reply / speak(text, source)
+    A->>A: pick_text, clean, pronounce, split_chunks, record history, append to pending
     loop while pending is not empty
       P->>P: slots.acquire() (blocks while 5 are ready)
       P->>P: Kokoro generates one chunk
       P->>Q: put(wav)
     end
     L->>Q: get()
-    L->>P: slots.release() (buffer 5→4, producer resumes)
-    L->>L: afplay wav, then delete it
+    L->>P: slots.release() (buffer 5->4, producer resumes)
+    L->>L: wait if paused; else afplay wav, then delete it
 ```
 
-- **No interruption**: requests only append; order is FIFO across all requests.
+- **No interruption**: requests append FIFO across all sources (selection/clipboard optionally sends `stop` first when `selection_interrupt` is enabled).
 - **Lazy**: text stays text until a slot is free; at most 5 WAV files on disk.
 - **Chunking** (`split_chunks`): split at sentence ends, merge pieces < 50 chars, break pieces > 250 chars at commas.
-- **Stop/skip**: `epoch += 1`, clear `pending`, terminate the player, delete queued WAVs and release their slots. Items from older epochs are discarded by both threads.
-- Voice and speed are fixed per request when it is enqueued.
-- Two language pipelines (American `a`, British `b`) are created lazily and share model weights.
+- **Clear queue (skip backlog)**: `epoch += 1`, clear `pending`, drain `audio_q` and delete queued WAVs; currently playing sentence finishes.
+- **Stop**: `clear_queue()` plus sends `SIGCONT` (if paused) and terminates `afplay`.
+- **Pause / Resume**: sends `SIGSTOP` / `SIGCONT` to `afplay` and clears/sets `pause_event`.
+- **History / Replay**: bounded 10-entry ring buffer survives `stop`/`clear_all`. `replay` re-enqueues chunks without duplicating history entries.
+- **Mute**: setting `muted=true` persists to `settings.json` and calls `clear_all()`. Runtime `auto_mute_set` updates `auto_muted_reasons` and calls `clear_all()` when activating, without ever touching `settings.json`.
 
-## 6. Protocol (Unix socket, newline-delimited JSON)
+## 7. Protocol (Unix Socket, Newline-Delimited JSON)
 
-Socket: `~/.kokoro-tts/kokoro.sock` (override with `KOKORO_SOCK`), mode `0600`, directory `0700`. One JSON object per line in each direction; a connection may carry several requests. Request: `{"cmd": "<name>", ...args}`. Response: `{"ok": true, ...result}` or `{"ok": false, "error": "..."}`. Requests over 1 MB are rejected; idle connections close after 10 s.
+Socket: `~/.kokoro-tts/kokoro.sock` (override with `KOKORO_SOCK`), mode `0600`, directory `0700`. One JSON object per line in each direction. Requests over 1 MB are rejected; idle connections close after 10 s.
 
 | Command | Args | Purpose |
 |---|---|---|
-| `reply` | `text` | Hook entry: full reply, mode decides what is spoken. |
-| `speak` | `text`, optional `voice`, `speed`, `force` (ignore mute) | Speak given text (queued). |
+| `reply` | `text`, optional `source` | Hook entry: full reply, `mode` decides what is spoken. |
+| `speak` | `text`, optional `voice`, `speed`, `source`, `force` | Speak given text (queued). |
 | `stop` | | Stop audio and clear everything. |
-| `settings_get` | | `voice`, `speed`, `muted`, `mode`, plus `voices`. |
-| `settings_set` | any of `voice`, `speed` (clamped 0.5–2.5), `muted`, `mode` | Persisted; returns the new settings. Invalid values are ignored. |
-| `queue` | | `pending_chunks`, `ready_audio`, `max_ready`. |
+| `clear_queue` | | Drop queued backlog; keep current sentence playing. |
+| `pause` / `resume` / `toggle_pause` | | Freeze/resume playback via `SIGSTOP`/`SIGCONT`. |
+| `history` | | List recent spoken replies (newest first, up to 10). |
+| `replay` | optional `index`, `chunk_offset`, `interrupt`, `force`, `voice`, `speed`, `source` | Replay a history entry. |
+| `queue` | | `pending_chunks`, `ready_audio`, `max_ready`, `paused`. |
+| `settings_get` | | Settings + `auto_muted_reasons`, `effective_muted`, `voices`. |
+| `settings_set` | any of `voice`, `voice_sources`, `speed` (0.5–2.5), `muted`, `mode` | Persisted; `muted=true` calls `clear_all()`. |
+| `auto_mute_set` | `reason` (string), `active` (bool) | Runtime-only auto-mute reason; never modifies `settings.json`. |
 | `health` | | Liveness. |
 
-Startup: load and warm the model, remove a stale socket (refuse to start if another server answers on it), bind with umask `0177`, start the threads, serve. SIGTERM: close the server, stop `afplay`, remove the socket if it is still ours.
-
-## 7. Hook
+## 8. Hook (`speak_hook.py`)
 - Event `Stop`, registered globally by the plugin.
+- Exits immediately if `muted: true` in `settings.json` (avoids parsing transcripts or opening sockets).
 - Acts only when `terminationReason` is absent or `NO_TOOL_CALL`.
-- Reply = last `PLANNER_RESPONSE` step without tool calls in `transcriptPath`.
-- `kokoro_client.call("reply", timeout=2)`; every exception swallowed, so a stopped service never affects the agent.
-- Not yet implemented: skipping subagent turns, de-duplicating identical replies.
+- Skips subagent turns (`isSubagent`, `is_subagent`, `agentType == "subagent"`, `parentConversationId`, or `/subagents/` in path).
+- Reply = last `PLANNER_RESPONSE` step without tool calls; falls back to `transcript_full.jsonl` when `content` is truncated.
+- Deduplicates consecutive identical replies via SHA-256 hash stored in `~/.kokoro-tts/last_reply_hash` (saved only after socket call succeeds).
+- All exceptions are swallowed so a stopped service never blocks the agent.
 
-## 8. Menu bar app
-- Status item shows a template (monochrome) SF Symbol that follows light/dark mode. Normal = full icon; muted = faded + slash; service down = faded.
-- Icon choice (10 symbols; default `mouth.fill`) stored in `~/.kokoro-tts/menubar.json`.
-- Menu items send the same socket commands as the CLI; refresh every 3 s.
-- Picking a voice also plays a short sample.
+## 9. Menu Bar App, Hotkeys & Auto-Mute
+- Template (monochrome) SF Symbol; normal = full, muted/auto-muted = faded + slash, service down = faded. Shows live queue depth badge when speaking.
+- Carbon global hotkeys require **no Accessibility permissions**: `stop` (`⌃⌥S`), `mute` (`⌃⌥M`), `clipboard` (`⌃⌥V`), `speed_up` (`⌃⌥=`), `speed_down` (`⌃⌥-`). All rebindable live via **Hotkeys** submenu.
+- Context auto-mute watchers: `screen_lock` (`NSDistributedNotificationCenter`, default on), `mic` (CoreAudio device-running query, opt-in), and `focus` (best-effort `Assertions.json` reader, opt-in).
+- See [PERMISSIONS_AND_SETTINGS.md](PERMISSIONS_AND_SETTINGS.md) for the complete macOS permission matrix and System Settings checklist.
 
-## 9. Failure modes
+## 10. Failure Modes
 | Failure | Behaviour |
 |---|---|
-| Service down | Hook silent; launchd restarts it (throttle 10 s); icon shows faded. |
+| Service down | Hook silent; `launchd` restarts it (throttle 10 s); icon shows faded. |
 | Crash leaves socket file | Removed at next start after a failed connect probe. |
 | Generation error | Chunk skipped, slot released, error logged. |
 | `afplay` fails | Player continues with the next file. |
-| Settings file corrupt/missing | Defaults. |
+| Settings / prefs / YAML corrupt or missing | Falls back cleanly to defaults / previous valid cache. |
+| Focus assertions file restricted by TCC | Returns `False` silently; never crashes menu bar. |
+| Hotkey conflict | Logs warning and keeps previous binding (recorder shows alert). |
 | Huge reply | Capped (6,000 chars in full mode). |
-| Icon app crash | launchd restarts it. |
 
-## 10. Security
-The service listens only on a Unix domain socket with mode `0600` inside a `0700` directory, so only processes running as this user can reach it. There is no TCP port, so web pages and other users cannot connect. No authentication beyond file permissions (same-user processes are trusted). The HTTP API on `127.0.0.1:8000` was removed on 2026-12-13.
+## 11. Security
+The service listens only on a Unix domain socket with mode `0600` inside a `0700` directory, so only processes running as this user can reach it. There is no TCP port, so web pages and other users cannot connect. All enabled features require zero special macOS permissions.
 
-## 11. Alternatives considered
-- **MCP "speak" tool**: needs the agent to decide to call it; not automatic.
-- **Speak every model step (PostInvocation)**: noisy, reads tool narration.
-- **In-process playback (sounddevice)** instead of `afplay`: lower latency, cleaner stop; deferred.
-- **Merge menu bar into the service**: couples crashes; kept separate.
-- **No daemon (load model per reply)**: ~4 s load every time; rejected.
-
-## 12. Testing done
-- Queue: two overlapping requests keep order; `ready_audio` never exceeds 5; refills at 4 (observed via `queue` and logs).
-- Socket: error replies, permissions, no TCP listener, second instance refused, SIGTERM cleanup, stale-socket recovery after `kill -9`.
-- Hook: simulated Stop payload against the real transcript; real turns heard in multiple workspaces.
-- Service: survives reinstall/restart; spaCy-model startup failure found and fixed.
-- Menu bar: icon visible, template rendering, picker works.
-- Missing: automated unit tests (`clean_text`, `split_chunks`, `pick_text`), 24 h soak, reboot test.
+## 12. Automated Testing
+3-layer `pytest` suite (126 passing tests, ~2.3 s, no model load or real audio):
+- Pure unit tests: `tests/test_server_units.py`, `tests/test_speak_hook.py`, `tests/test_pronunciations.py`, `tests/test_hotkeys.py`, `tests/test_selection.py`, `tests/test_speed_hotkeys.py`, `tests/test_context_mute.py`.
+- Mocked engine & temp Unix socket integration tests: `tests/test_engine_and_socket.py` (FIFO order, `MAX_READY=5` cap, `clear_queue`/`clear_all`, `pause`/`resume`, `history`/`replay`, `0600` socket round trips).
+- Manual reboot & 24 h soak checklist: `epics/done/10-tests-and-hardening/CHECKLIST.md`.

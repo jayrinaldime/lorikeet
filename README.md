@@ -4,11 +4,14 @@ Listen to your AI agent instead of reading it. After every agent turn, a local t
 
 - Works in **every workspace** through an Antigravity plugin (`kokoro-voice`).
 - Speaks a **short summary** or the **whole reply**, your choice.
-- **Menu bar icon** to mute, change voice, speed, mode and the icon itself.
-- Replies are **queued** and never cut each other off; audio is generated just-in-time (max 5 files buffered).
+- **Menu bar icon** with live queue badge to mute, pause/resume, rewind/replay, change voice, speed, mode, auto-mute, hotkeys, and the icon itself.
+- **Global macOS hotkeys** (zero Accessibility permissions needed) + live **Hotkey Recorder UI**.
+- **Per-source voices** (`reply`, `selection`, `clipboard`, `cli`, `extension`) and a shared **custom pronunciation dictionary**.
+- **Context auto-mute** for screen lock, active microphone (calls), and Focus / Do Not Disturb without overwriting manual mute.
+- Replies are **queued** FIFO and never cut each other off; audio is generated just-in-time (max 5 files buffered).
 - Runs as a **background service** that starts at login.
 
-macOS only (uses `afplay`, launchd and the menu bar).
+macOS only (uses `afplay`, `launchd`, Carbon hotkeys, CoreAudio, and the menu bar).
 
 ## Install
 
@@ -23,13 +26,15 @@ This will:
 2. Download the model and all voices once.
 3. Install and start two LaunchAgents: `com.user.kokoro-tts` (the service) and `com.user.kokoro-menubar` (the icon).
 4. Install the Antigravity plugin at `~/.gemini/config/plugins/kokoro-voice/`.
-5. Put the `kokoro` command at `~/.local/bin/kokoro`.
+5. Install the **Speak with Kokoro** Quick Action Service at `~/Library/Services/Speak with Kokoro.workflow`.
+6. Put the `kokoro` command at `~/.local/bin/kokoro`.
 
 Re-run `./deploy/install.sh` after editing any file in this repo to redeploy. The model takes ~10 s to load after (re)start.
 
-## Use
+## Features
 
-Just talk to the agent: the final reply of each turn is spoken. The agent is asked (by the plugin's rule) to end replies with a spoken summary:
+### Speaking Modes
+The agent is asked (by the plugin's rule) to end replies with a spoken summary:
 
 ```
 <speak>One to three plain sentences ...</speak>
@@ -40,50 +45,111 @@ Just talk to the agent: the final reply of each turn is spoken. The agent is ask
 | **Summary only** (default) | The `<speak>` block; if missing, the opening ~300 characters of the reply. |
 | **Whole reply** | The entire reply (up to 6,000 characters), markdown cleaned up, followed by the `<speak>` summary. |
 
-### Menu bar icon
-Click it for: status, Mute, What to speak, Speed (1×–2×), Voice (28), Menu bar icon (10 choices), Stop speaking, Restart service.
+The Antigravity hook automatically **skips subagent turns**, **deduplicates consecutive identical replies**, and **exits early when muted**.
 
-### `kokoro` command
+### Menu Bar Icon
+Click it for:
+- **Status** (`voice · speed · speaking/paused/auto-muted`) + live queue count badge next to the icon.
+- **Mute** (stops playback immediately and suppresses new replies).
+- **Auto-mute** submenu: **Screen lock** *(on by default)*, **Active microphone (calls)** *(opt-in)*, **Focus / Do Not Disturb** *(opt-in)*. Auto-mute reasons are runtime-only and never overwrite your saved manual mute preference.
+- **What to speak** (`Summary only` / `Whole reply`).
+- **Speed** (`1×`–`2×`, plus **Speed up** / **Slow down** by `±0.25×`, clamped `0.5–2.5×`).
+- **Voice** (28 American & British English voices).
+- **Menu bar icon** (10 SF Symbol choices).
+- **Hotkeys** submenu: click any action to rebind its shortcut live (`Esc` cancels, `⌫` clears), or **Reset to defaults**.
+- **Speak clipboard** & **Interrupt playback for selection** toggle.
+- **Pause / Resume**, **Skip queued** (drops backlog, keeps current sentence playing), **Stop speaking** (stops + clears queue).
+- **Replay last** & **Recent replies** (last 10 spoken replies).
+- **Restart service** & **Quit menu icon**.
+
+### Default Global Hotkeys
+All enabled shortcuts use Carbon `RegisterEventHotKey` — **no Accessibility permissions required**:
+
+| Action | Default Shortcut |
+|---|---|
+| Stop speaking | `⌃⌥S` (`ctrl+opt+s`) |
+| Mute / Unmute | `⌃⌥M` (`ctrl+opt+m`) |
+| Speak clipboard | `⌃⌥V` (`ctrl+opt+v`) |
+| Speed up (`+0.25×`) | `⌃⌥=` (`ctrl+opt+=`) |
+| Slow down (`-0.25×`) | `⌃⌥-` (`ctrl+opt+-`) |
+
+*Note: **Speak selection** (`⌃⌥R`) is kept commented out in `menubar.py` until Kokoro is packaged as `KokoroVoice.app` (Epic 16), so you don't need to grant Accessibility permission to a shared `python3.12` binary. Use **Speak clipboard** (`⌃⌥V`) or the **Speak with Kokoro** Quick Action Service (right-click selected text → Services → Speak with Kokoro) instead.*
+
+### Per-Source Voices
+Assign distinct voices by origin in `~/.kokoro-tts/settings.json` (resolution precedence: explicit `voice` arg → `voice_sources[source]` → default `voice`):
+
+```bash
+kokoro settings_set '{"voice_sources":{"reply":"af_heart","clipboard":"bm_george","cli":"am_adam"}}'
 ```
+
+Supported sources sent by built-in clients: `reply` (`speak_hook.py`), `selection` and `clipboard` (`menubar.py` / CLI), `cli` (`kokoro say`), and `extension` (reserved for Chrome extension).
+
+### Custom Pronunciation Dictionary
+Create/edit `~/.kokoro-tts/pronunciations.yaml` (shared by `server.py`, `epub2audio.py`, and `pdf2audio.py`):
+
+```bash
+kokoro pronounce edit
+kokoro pronounce disable kubectl
+kokoro pronounce enable kubectl
+```
+
+Supports plain whole-word entries (`nginx: engine x`) and toggleable built-in normalization rules (`roman_headings`, `references`, `version_numbers`, `units_and_ranges`, `commit_hashes`, and opt-in `citations`).
+
+### `kokoro` Command
+```bash
 kokoro status | start | stop | restart | logs [n]
-kokoro mute | unmute | skip          # skip = stop audio and clear the queue
+kokoro mute | unmute
+kokoro skip | clear                  # skip = stop audio + clear queue; clear = drop backlog only
+kokoro pause | resume | toggle-pause
+kokoro history | replay [n]          # 1 = most recent reply
 kokoro mode summary|full
 kokoro voice <name>                  # e.g. af_heart, am_adam, bf_emma
 kokoro speed <0.5-2.5>
-kokoro say "text"
+kokoro say "text" | say --clipboard | say --stdin
+kokoro pronounce edit | enable <word> | disable <word>
 ```
-
-Settings are saved in `~/.kokoro-tts/settings.json` and shared by the menu bar icon and the CLI.
 
 Low-level access (any socket command, see [docs/DESIGN.md](docs/DESIGN.md)):
-```
+```bash
 ~/.local/share/kokoro-tts/.venv/bin/python ~/.local/share/kokoro-tts/kokoro_client.py queue
 ~/.local/share/kokoro-tts/.venv/bin/python ~/.local/share/kokoro-tts/kokoro_client.py settings_set '{"mode":"full"}'
+~/.local/share/kokoro-tts/.venv/bin/python ~/.local/share/kokoro-tts/kokoro_client.py auto_mute_set '{"reason":"screen_lock","active":false}'
 ```
 
-### Turn it off
+### Turn It Off
 - Toggle the **Kokoro Voice** plugin in Antigravity's Customizations page, or
-- `kokoro mute`, or
+- `kokoro mute` (or `⌃⌥M`), or
 - `kokoro stop` (stops the service; the hook then stays silent).
 
-## How it works (short)
+## Permissions & macOS System Settings
+
+**Short answer:** Everything enabled by default runs with **no special macOS permissions** (no Accessibility, no Microphone recording, no Screen Recording, no Input Monitoring).
+
+See [docs/PERMISSIONS_AND_SETTINGS.md](docs/PERMISSIONS_AND_SETTINGS.md) for the complete permission matrix, exact **System Settings** paths to check (Login Items, Sound, Keyboard Services, Notifications, optional Full Disk Access for Focus/DND auto-mute), and the step-by-step verification checklist.
+
+## How It Works
 
 ```
 Antigravity Stop hook → speak_hook.py → reply over ~/.kokoro-tts/kokoro.sock → queue → Kokoro → afplay
                                             ↑
-                     menu bar app / kokoro CLI (same socket commands)
+                     menu bar app / global hotkeys / kokoro CLI (same socket commands)
 ```
 
-Details in [docs/DESIGN.md](docs/DESIGN.md). Requirements in [docs/PRD.md](docs/PRD.md). Roadmap in [docs/PLAN.md](docs/PLAN.md).
+Details in [docs/DESIGN.md](docs/DESIGN.md). Requirements in [docs/PRD.md](docs/PRD.md). Roadmap in [roadmap/PRIORITY.md](roadmap/PRIORITY.md).
 
-## Repository layout
+## Repository Layout
 
 | Path | Purpose |
 |---|---|
-| `server.py` | Service: model, queue engine, Unix-socket server |
-| `kokoro_client.py` | Socket client shared by hook, menu bar and CLI |
-| `speak_hook.py` | Antigravity `Stop` hook: sends the reply to the service |
-| `menubar.py` | Menu bar app (rumps + SF Symbols) |
+| `server.py` | Service: model, FIFO queue engine, pause/resume, history/replay, per-source voices, runtime auto-mute, Unix-socket server |
+| `kokoro_client.py` | Socket client shared by hook, menu bar, and CLI |
+| `speak_hook.py` | Antigravity `Stop` hook: skips muted/subagent/duplicate turns and sends the reply |
+| `menubar.py` | Menu bar app (`rumps` + SF Symbols, badge, recorder UI, auto-mute submenu) |
+| `hotkeys.py` | Global macOS hotkey manager (Carbon `RegisterEventHotKey`) |
+| `hotkey_recorder.py` | AppKit local key-monitor UI for live shortcut rebinding |
+| `selection.py` | Clipboard reader & Accessibility-guarded selection capture |
+| `context_mute.py` | Effective mute state + screen lock, CoreAudio mic, and Focus/DND watchers |
+| `pronunciations.py` | Shared YAML pronunciation dictionary & built-in normalization rules |
 | `epub2audio.py` | CLI tool to convert an EPUB into per-chapter MP3 audiobooks |
 | `pdf2audio.py` | CLI tool to convert a PDF into per-chapter MP3 audiobooks |
 | `companion_pdf.py` | Companion Visuals PDF generator (figures, graphs, and tables) |
@@ -93,19 +159,24 @@ Details in [docs/DESIGN.md](docs/DESIGN.md). Requirements in [docs/PRD.md](docs/
 | `deploy/kokoro` | The `kokoro` control command |
 | `deploy/*.plist` | LaunchAgent definitions |
 | `deploy/plugin/` | Antigravity plugin (manifest, hook config, rule) |
-| `docs/` | PRD, design, plan |
+| `deploy/services/` | macOS Quick Action (`Speak with Kokoro.workflow`) |
+| `tests/` | `pytest` unit and mocked engine/socket integration test suite |
+| `docs/` | PRD, design, permissions guide, packaging & extension plans |
 
-## Files outside this repo (created by the installer)
+## Files Outside This Repo (Created by the Installer)
 
 | Path | What |
 |---|---|
 | `~/.local/share/kokoro-tts/` | Deployed runtime and venv |
-| `~/.kokoro-tts/settings.json` | Voice, speed, mode, mute |
-| `~/.kokoro-tts/kokoro.sock` | Service socket (exists while the service runs) |
-| `~/.kokoro-tts/menubar.json` | Chosen menu bar icon |
+| `~/.kokoro-tts/settings.json` | Voice, `voice_sources`, speed, mode, manual mute |
+| `~/.kokoro-tts/menubar.json` | Menu bar icon, hotkey bindings, auto-mute toggles, selection interrupt preference |
+| `~/.kokoro-tts/pronunciations.yaml` | Custom pronunciation dictionary (optional) |
+| `~/.kokoro-tts/last_reply_hash` | Hash of last spoken reply (for deduplication) |
+| `~/.kokoro-tts/kokoro.sock` | Service socket (`0600`, exists while the service runs) |
 | `~/Library/LaunchAgents/com.user.kokoro-{tts,menubar}.plist` | Login services |
 | `~/Library/Logs/kokoro-tts.log`, `kokoro-menubar.log` | Logs |
-| `~/.gemini/config/plugins/kokoro-voice/` | Plugin |
+| `~/Library/Services/Speak with Kokoro.workflow` | macOS Quick Action Service |
+| `~/.gemini/config/plugins/kokoro-voice/` | Antigravity plugin |
 | `~/.local/bin/kokoro` | CLI symlink |
 
 ## EPUB to Audiobook CLI
@@ -180,6 +251,14 @@ Convert EPUBs and PDFs in the background on `homeserver` (`~/audiobook-converter
 
 On the homeserver itself, `epub2audio`, `pdf2audio`, and `audiobook-batch` are also installed in `~/.local/bin/`.
 
+## Testing & Verification
+
+```bash
+uv run pytest -v
+```
+
+See [docs/PERMISSIONS_AND_SETTINGS.md](docs/PERMISSIONS_AND_SETTINGS.md#3-how-to-verify-everything-is-working) for runtime verification checks and [epics/done/10-tests-and-hardening/CHECKLIST.md](epics/done/10-tests-and-hardening/CHECKLIST.md) for the reboot recovery and 24-hour soak test checklist.
+
 ## Uninstall
 
 ```bash
@@ -187,6 +266,7 @@ launchctl bootout gui/$(id -u)/com.user.kokoro-tts
 launchctl bootout gui/$(id -u)/com.user.kokoro-menubar
 rm ~/Library/LaunchAgents/com.user.kokoro-{tts,menubar}.plist
 rm -rf ~/.local/share/kokoro-tts ~/.kokoro-tts ~/.local/bin/kokoro
+rm -rf "$HOME/Library/Services/Speak with Kokoro.workflow"
 rm -rf ~/.gemini/config/plugins/kokoro-voice   # or uninstall from Customizations
 ```
 
@@ -194,12 +274,14 @@ rm -rf ~/.gemini/config/plugins/kokoro-voice   # or uninstall from Customization
 
 | Symptom | Fix |
 |---|---|
-| Nothing is spoken | `kokoro status`; check mute (icon shows a slash); `kokoro logs`. |
+| Nothing is spoken | `kokoro status`; check mute (icon shows a slash) or auto-mute status; `kokoro logs`. |
 | Service won't start | `kokoro logs`; reinstall with `./deploy/install.sh`. |
 | Icon missing | Hidden behind other icons or notch; `launchctl kickstart gui/$(id -u)/com.user.kokoro-menubar`. |
-| Too much backlog | `kokoro skip` or "Stop speaking" in the menu. |
-| Odd pronunciation of rare words | Optional: `brew install espeak-ng`. |
+| Hotkey won't register | Conflict with another app or macOS shortcut — rebind in menu bar **Hotkeys**. |
+| Focus auto-mute doesn't trigger | Optional `Full Disk Access` may be needed for `~/Library/DoNotDisturb/DB/Assertions.json`. |
+| Too much backlog | `kokoro skip` (stop + clear) or `kokoro clear` (drop queued only). |
+| Odd pronunciation of rare words | Add an entry via `kokoro pronounce edit`, or optional: `brew install espeak-ng`. |
 
-## Security note
+## Security Note
 
 The service listens only on a Unix socket (`~/.kokoro-tts/kokoro.sock`, permissions `0600`). Only your user account can talk to it; there is no network port, so web pages and other users cannot reach it.
