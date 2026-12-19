@@ -14,10 +14,10 @@ As a technical book listener, I want common patterns like Roman numeral chapters
   - `citations` (default `false`): `[1, 2]`, `(Smith et al., 2024)`, superscript footnotes → stripped.
 
 ## Acceptance Criteria
-- [ ] Each rule can be toggled on/off independently in YAML.
-- [ ] `roman_headings` never modifies standalone pronoun `"I"`.
-- [ ] `citations` is **off** by default so `[1, 2]` stays intact in coding books.
-- [ ] `2x` is intentionally left untouched.
+- [x] Each rule can be toggled on/off independently in YAML.
+- [x] `roman_headings` never modifies standalone pronoun `"I"`.
+- [x] `citations` is **off** by default so `[1, 2]` stays intact in coding books.
+- [x] `2x` is intentionally left untouched.
 
 ## Tests
 - Parameterized unit tests in `tests/test_pronunciations.py`.

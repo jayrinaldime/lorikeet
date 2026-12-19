@@ -9,7 +9,7 @@ DOMAIN="gui/$(id -u)"
 
 echo "==> Runtime -> $RT"
 mkdir -p "$RT" "$HOME/.local/bin" "$HOME/Library/Logs" "$HOME/Library/LaunchAgents"
-cp "$SRC/server.py" "$SRC/kokoro_client.py" "$SRC/speak_hook.py" "$SRC/hotkeys.py" "$SRC/hotkey_recorder.py" "$SRC/selection.py" "$SRC/menubar.py" "$SRC/pyproject.toml" "$SRC/uv.lock" "$RT/"
+cp "$SRC/server.py" "$SRC/kokoro_client.py" "$SRC/speak_hook.py" "$SRC/hotkeys.py" "$SRC/hotkey_recorder.py" "$SRC/selection.py" "$SRC/menubar.py" "$SRC/pronunciations.py" "$SRC/pyproject.toml" "$SRC/uv.lock" "$RT/"
 cp "$SRC/deploy/kokoro" "$RT/kokoro" && chmod +x "$RT/kokoro"
 ln -sf "$RT/kokoro" "$HOME/.local/bin/kokoro"
 (cd "$RT" && uv sync --python 3.12)

@@ -30,7 +30,6 @@ See [PRIORITY.md](PRIORITY.md) for the phased implementation order.
 - [Speed Up / Slow Down Hotkeys](speed-control-hotkeys.md) — Adjust playback speed on the fly with global shortcuts.
 
 ### Speech Quality & Context
-- [Custom Pronunciation Dictionary](pronunciation-dictionary.md) — Fix mispronounced acronyms, names, and technical terms via `~/.kokoro-tts/pronunciations.yaml`.
 - [Smarter Whole-Reply Filtering](smart-whole-reply-filtering.md) — Collapse noisy code blocks, stack traces, JSON blobs, long paths, and URLs in whole-reply mode.
 - [Per-Source Voices](per-source-voices.md) — Assign distinct voices for agent replies, highlighted selections, clipboard, and browser reading.
 - [Auto-Mute (Calls, Focus & Lock Screen)](auto-mute-context.md) — Automatically mute during calls, Focus/Do Not Disturb, or screen lock.

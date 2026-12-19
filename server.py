@@ -18,9 +18,13 @@ import numpy as np
 import soundfile as sf
 from kokoro import KPipeline
 
+from pronunciations import apply_pronunciations
+
 SAMPLE_RATE = 24000
 SETTINGS_PATH = Path.home() / ".kokoro-tts" / "settings.json"
-SOCKET_PATH = Path(os.environ.get("KOKORO_SOCK") or Path.home() / ".kokoro-tts" / "kokoro.sock")
+SOCKET_PATH = Path(
+    os.environ.get("KOKORO_SOCK") or Path.home() / ".kokoro-tts" / "kokoro.sock"
+)
 MAX_REQUEST_BYTES = 1_000_000  # one request line; a full reply is far smaller
 DEFAULTS = {"voice": "af_heart", "speed": 1.0, "muted": False, "mode": "summary"}
 MODES = ("summary", "full")
@@ -29,10 +33,30 @@ FULL_MAX_CHARS = 6000
 AFPLAY = "/usr/bin/afplay"
 
 VOICES = {
-    "American English (female)": ["af_heart", "af_alloy", "af_aoede", "af_bella", "af_jessica",
-                                  "af_kore", "af_nicole", "af_nova", "af_river", "af_sarah", "af_sky"],
-    "American English (male)": ["am_adam", "am_echo", "am_eric", "am_fenrir", "am_liam",
-                                "am_michael", "am_onyx", "am_puck", "am_santa"],
+    "American English (female)": [
+        "af_heart",
+        "af_alloy",
+        "af_aoede",
+        "af_bella",
+        "af_jessica",
+        "af_kore",
+        "af_nicole",
+        "af_nova",
+        "af_river",
+        "af_sarah",
+        "af_sky",
+    ],
+    "American English (male)": [
+        "am_adam",
+        "am_echo",
+        "am_eric",
+        "am_fenrir",
+        "am_liam",
+        "am_michael",
+        "am_onyx",
+        "am_puck",
+        "am_santa",
+    ],
     "British English (female)": ["bf_alice", "bf_emma", "bf_isabella", "bf_lily"],
     "British English (male)": ["bm_daniel", "bm_fable", "bm_george", "bm_lewis"],
 }
@@ -62,7 +86,8 @@ def get_pipeline(voice: str) -> KPipeline:
     if lang not in state["pipelines"]:
         base = next(iter(state["pipelines"].values()), None)
         state["pipelines"][lang] = KPipeline(
-            lang_code=lang, repo_id="hexgrad/Kokoro-82M",
+            lang_code=lang,
+            repo_id="hexgrad/Kokoro-82M",
             model=base.model if base else True,  # share weights between languages
         )
     return state["pipelines"][lang]
@@ -78,7 +103,8 @@ def clean_text(text: str) -> str:
     text = re.sub(r"https?://\S+", "link", text)
     text = re.sub(r"^\s*[#>*\-|]+\s*", "", text, flags=re.M)
     text = re.sub(r"[*_~|]+", "", text)
-    return re.sub(r"\s+", " ", text).strip()
+    text = re.sub(r"\s+", " ", text).strip()
+    return apply_pronunciations(text)
 
 
 def stop_playback():
@@ -139,7 +165,12 @@ def producer_loop():
             continue
         try:
             t0 = time.perf_counter()
-            parts = [a for _, _, a in get_pipeline(voice)(chunk, voice=voice, speed=speed, split_pattern=None)]
+            parts = [
+                a
+                for _, _, a in get_pipeline(voice)(
+                    chunk, voice=voice, speed=speed, split_pattern=None
+                )
+            ]
             if not parts or ep != epoch:
                 slots.release()
                 continue
@@ -147,8 +178,10 @@ def producer_loop():
             sf.write(f, np.concatenate(parts), SAMPLE_RATE, format="WAV")
             f.close()
             audio_q.put((ep, f.name))
-            print(f"generated {len(chunk)} chars in {time.perf_counter() - t0:.2f}s "
-                  f"(ready={audio_q.qsize()}, pending={len(pending)})")
+            print(
+                f"generated {len(chunk)} chars in {time.perf_counter() - t0:.2f}s "
+                f"(ready={audio_q.qsize()}, pending={len(pending)})"
+            )
         except Exception as e:
             slots.release()
             print("generation failed:", e)
@@ -264,7 +297,11 @@ def cmd_stop(args):
 
 
 def cmd_queue(args):
-    return {"pending_chunks": len(pending), "ready_audio": audio_q.qsize(), "max_ready": MAX_READY}
+    return {
+        "pending_chunks": len(pending),
+        "ready_audio": audio_q.qsize(),
+        "max_ready": MAX_READY,
+    }
 
 
 def cmd_settings_get(args):

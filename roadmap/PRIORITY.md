@@ -17,7 +17,7 @@ Ordered by **priority**, **daily impact**, **effort**, and **dependencies**. Che
    - OS-level hotkey to grab highlighted text in any app (while Kokoro runs in the background) and send it to `speak` over the Unix socket.
    - Reuses the global hotkey infrastructure from #2 and covers "read selection" across all apps (not just Chrome).
 
-4. [ ] **[Custom Pronunciation Dictionary](pronunciation-dictionary.md)** (`High`, small–medium) *(spec ready)*
+4. [x] **[Custom Pronunciation Dictionary](done/pronunciation-dictionary.md)** (`High`, small–medium)
    - Shared `~/.kokoro-tts/pronunciations.yaml` for `server.py`, `epub2audio.py`, and `pdf2audio.py` with per-word enable/disable and per-book YAML overrides.
    - Plain whole-word matching for YAML entries (`kubectl` → `cube c t l`), plus built-in toggleable rules: Roman numeral headings, Figure/Table/Equation refs, version numbers, units & ranges, commit hashes/UUIDs, and opt-in citations/footnotes *(off by default)*.
 

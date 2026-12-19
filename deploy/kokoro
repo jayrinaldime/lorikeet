@@ -63,12 +63,68 @@ print(json.dumps(call("speak", text=text, force=True)))
               kc say "$@"
             fi ;;
   skip|silence) kc stop ;;
+  pronounce)
+    shift
+    DICT="${KOKORO_PRONUNCIATIONS:-$HOME/.kokoro-tts/pronunciations.yaml}"
+    case "$1" in
+      enable|disable)
+        ACTION="$1"
+        WORD="$2"
+        [ -n "$WORD" ] || { echo "usage: kokoro pronounce $ACTION <word>"; exit 1; }
+        ENABLED="True"
+        [ "$ACTION" = "disable" ] && ENABLED="False"
+        "$RT/.venv/bin/python" -c '
+import sys
+from pathlib import Path
+sys.path.insert(0, "'"$RT"'")
+from pronunciations import set_word_enabled
+path = Path(sys.argv[1])
+word = sys.argv[2]
+enabled = sys.argv[3] == "True"
+if not set_word_enabled(path, word, enabled):
+    print(f"Word {word!r} not found in {path}", file=sys.stderr)
+    sys.exit(1)
+print(f"{word}: enabled={str(enabled).lower()}")
+' "$DICT" "$WORD" "$ENABLED"
+        ;;
+      edit)
+        mkdir -p "$(dirname "$DICT")"
+        if [ ! -f "$DICT" ]; then
+          cat > "$DICT" <<'YAML'
+# Kokoro custom pronunciation dictionary
+# Examples:
+# kubectl:
+#   say: cube c t l
+#   enabled: true
+#
+# Shorthand (enabled: true):
+# nginx: engine x
+#
+# Built-in normalization rules:
+# rules:
+#   roman_headings: true
+#   references: true
+#   version_numbers: true
+#   units_and_ranges: true
+#   commit_hashes: true
+#   citations: false
+YAML
+        fi
+        "${EDITOR:-nano}" "$DICT"
+        ;;
+      *)
+        echo "usage: kokoro pronounce enable <word> | disable <word> | edit"
+        exit 1
+        ;;
+    esac
+    ;;
   *) cat <<EOF
 usage: kokoro <command>
   start | stop | restart | status | logs [n]
   mute | unmute | skip (stop audio + clear queue)
   mode summary|full | voice <name> | speed <0.5-2.5>
   say <text> | say --clipboard | say --stdin
+  pronounce enable <word> | disable <word> | edit
 EOF
   ;;
 esac

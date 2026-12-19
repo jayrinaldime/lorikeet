@@ -20,6 +20,11 @@ import soundfile as sf
 from tqdm import tqdm
 
 from companion_pdf import VisualItem, build_companion_pdf
+from pronunciations import (
+    apply_pronunciations,
+    find_book_pronunciations,
+    load_dictionary,
+)
 
 SAMPLE_RATE = 24000
 AVG_WORDS_PER_MIN = 155
@@ -27,25 +32,43 @@ DEFAULT_PAGES_PER_CHAPTER = 20
 
 VOICES: dict[str, list[str]] = {
     "American English (female)": [
-        "af_heart", "af_alloy", "af_aoede", "af_bella", "af_jessica",
-        "af_kore", "af_nicole", "af_nova", "af_river", "af_sarah", "af_sky",
+        "af_heart",
+        "af_alloy",
+        "af_aoede",
+        "af_bella",
+        "af_jessica",
+        "af_kore",
+        "af_nicole",
+        "af_nova",
+        "af_river",
+        "af_sarah",
+        "af_sky",
     ],
     "American English (male)": [
-        "am_adam", "am_echo", "am_eric", "am_fenrir", "am_liam",
-        "am_michael", "am_onyx", "am_puck", "am_santa",
+        "am_adam",
+        "am_echo",
+        "am_eric",
+        "am_fenrir",
+        "am_liam",
+        "am_michael",
+        "am_onyx",
+        "am_puck",
+        "am_santa",
     ],
     "British English (female)": ["bf_alice", "bf_emma", "bf_isabella", "bf_lily"],
     "British English (male)": ["bm_daniel", "bm_fable", "bm_george", "bm_lewis"],
 }
 ALL_VOICES = [v for vs in VOICES.values() for v in vs]
 
-_LIGATURES = str.maketrans({
-    "\ufb00": "ff",
-    "\ufb01": "fi",
-    "\ufb02": "fl",
-    "\ufb03": "ffi",
-    "\ufb04": "ffl",
-})
+_LIGATURES = str.maketrans(
+    {
+        "\ufb00": "ff",
+        "\ufb01": "fi",
+        "\ufb02": "fl",
+        "\ufb03": "ffi",
+        "\ufb04": "ffl",
+    }
+)
 
 _PAGE_NUM_RE = re.compile(
     r"^(?:[-–—•·\s]*(?:page\s*)?(?:\d+|[ivxlcdm]+)[-–—•·\s]*)$",
@@ -59,7 +82,7 @@ class Chapter:
     title: str
     paragraphs: list[str]
     start_page: int  # 1-indexed inclusive
-    end_page: int    # 1-indexed inclusive
+    end_page: int  # 1-indexed inclusive
     visuals: list[VisualItem] = field(default_factory=list)
 
     @property
@@ -89,6 +112,7 @@ class BookData:
 
 # ---------- PDF parsing & text cleanup ----------
 
+
 def _clean_text(text: str) -> str:
     """Normalize PDF artifacts, whitespace, and punctuation for natural TTS."""
     text = text.translate(_LIGATURES)
@@ -106,7 +130,9 @@ def _clean_text(text: str) -> str:
     return text.strip()
 
 
-def _is_standalone_page_number(text: str, y0: float, y1: float, page_height: float) -> bool:
+def _is_standalone_page_number(
+    text: str, y0: float, y1: float, page_height: float
+) -> bool:
     """Detect stray page numbers sitting in the top or bottom 8% margin."""
     if page_height <= 0:
         return False
@@ -208,7 +234,9 @@ def _extract_page_elements(
             r = payload  # type: ignore[assignment]
             try:
                 clip = (r + (-4, -4, 4, 4)) & page.rect
-                png_bytes = page.get_pixmap(clip=clip, dpi=180, alpha=False).tobytes("png")
+                png_bytes = page.get_pixmap(clip=clip, dpi=180, alpha=False).tobytes(
+                    "png"
+                )
             except Exception:
                 continue
             tbl_counter[0] += 1
@@ -227,7 +255,9 @@ def _extract_page_elements(
             r = payload  # type: ignore[assignment]
             try:
                 clip = (r + (-4, -4, 4, 4)) & page.rect
-                png_bytes = page.get_pixmap(clip=clip, dpi=180, alpha=False).tobytes("png")
+                png_bytes = page.get_pixmap(clip=clip, dpi=180, alpha=False).tobytes(
+                    "png"
+                )
             except Exception:
                 continue
             fig_counter[0] += 1
@@ -259,7 +289,12 @@ def _merge_cross_page_paragraphs(page_para_lists: list[list[str]]) -> list[str]:
                 and not merged[-1].endswith(terminal_chars)
                 and (para[0].islower() or para[0] in ("(", ",", ";"))
             ):
-                if merged[-1].endswith("-") and len(merged[-1]) >= 2 and merged[-1][-2].isalpha() and para[0].islower():
+                if (
+                    merged[-1].endswith("-")
+                    and len(merged[-1]) >= 2
+                    and merged[-1][-2].isalpha()
+                    and para[0].islower()
+                ):
                     merged[-1] = merged[-1][:-1] + para
                 else:
                     merged[-1] = f"{merged[-1]} {para}"
@@ -326,7 +361,9 @@ def _build_toc_ranges(
     return ranges
 
 
-def _build_page_chunk_ranges(total_pages: int, pages_per_chapter: int) -> list[tuple[str, int, int]]:
+def _build_page_chunk_ranges(
+    total_pages: int, pages_per_chapter: int
+) -> list[tuple[str, int, int]]:
     """Split a PDF into fixed-size page chunks."""
     ranges: list[tuple[str, int, int]] = []
     for start_p in range(1, total_pages + 1, pages_per_chapter):
@@ -336,7 +373,9 @@ def _build_page_chunk_ranges(total_pages: int, pages_per_chapter: int) -> list[t
     return ranges
 
 
-def parse_selection(spec: str, total: int, unit_name: str = "Chapter") -> list[tuple[int, int]]:
+def parse_selection(
+    spec: str, total: int, unit_name: str = "Chapter"
+) -> list[tuple[int, int]]:
     """Parse a 1-indexed range spec like '1-3,5,8-' into ordered (start, end) tuples."""
     ranges: list[tuple[int, int]] = []
     for part in spec.split(","):
@@ -348,7 +387,9 @@ def parse_selection(spec: str, total: int, unit_name: str = "Chapter") -> list[t
             start = int(start_s) if start_s.strip() else 1
             end = int(end_s) if end_s.strip() else total
             if start < 1 or end > total or start > end:
-                raise ValueError(f"Invalid {unit_name.lower()} range '{part}' (valid: 1-{total})")
+                raise ValueError(
+                    f"Invalid {unit_name.lower()} range '{part}' (valid: 1-{total})"
+                )
             ranges.append((start, end))
         else:
             idx = int(part)
@@ -377,7 +418,9 @@ def parse_pdf(
         meta = doc.metadata or {}
         title = _clean_text(meta.get("title") or "") or pdf_path.stem
         author = _clean_text(meta.get("author") or "") or "Unknown Author"
-        cover_bytes, cover_ext = _extract_cover(doc) if include_cover else (None, ".jpg")
+        cover_bytes, cover_ext = (
+            _extract_cover(doc) if include_cover else (None, ".jpg")
+        )
 
         # Decide how to partition pages into chapters
         if page_spec:
@@ -390,7 +433,11 @@ def parse_pdf(
                         lbl = f"Page {s}" if s == e else f"Pages {s}-{e}"
                         section_ranges.append((lbl, s, e))
                 else:
-                    lbl = f"Page {start_p}" if start_p == end_p else f"Pages {start_p}-{end_p}"
+                    lbl = (
+                        f"Page {start_p}"
+                        if start_p == end_p
+                        else f"Pages {start_p}-{end_p}"
+                    )
                     section_ranges.append((lbl, start_p, end_p))
         elif pages_per_chapter is not None:
             section_ranges = _build_page_chunk_ranges(total_pages, pages_per_chapter)
@@ -398,7 +445,9 @@ def parse_pdf(
             toc = doc.get_toc()
             section_ranges = _build_toc_ranges(toc, total_pages, toc_level=toc_level)
             if not section_ranges:
-                section_ranges = _build_page_chunk_ranges(total_pages, DEFAULT_PAGES_PER_CHAPTER)
+                section_ranges = _build_page_chunk_ranges(
+                    total_pages, DEFAULT_PAGES_PER_CHAPTER
+                )
 
         chapters: list[Chapter] = []
         for ch_title, start_p, end_p in section_ranges:
@@ -424,7 +473,11 @@ def parse_pdf(
                 ch_visuals.extend(visuals)
 
             paragraphs = _merge_cross_page_paragraphs(page_para_lists)
-            word_count = sum(len(p.split()) for p in paragraphs if not p.startswith("__VISUAL_MARKER_"))
+            word_count = sum(
+                len(p.split())
+                for p in paragraphs
+                if not p.startswith("__VISUAL_MARKER_")
+            )
             if word_count < 3 and not ch_visuals:
                 continue
 
@@ -450,6 +503,7 @@ def parse_pdf(
 
 
 # ---------- Text chunking ----------
+
 
 def split_into_chunks(text: str, max_len: int = 350) -> list[str]:
     """Split a paragraph into sentence-sized chunks safe for Kokoro's token limit."""
@@ -493,6 +547,7 @@ def split_into_chunks(text: str, max_len: int = 350) -> list[str]:
 
 # ---------- Audio generation & MP3 encoding ----------
 
+
 def sanitize_filename(name: str, max_len: int = 80) -> str:
     """Make a string safe for filenames across macOS/Linux/Windows."""
     cleaned = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "", name)
@@ -519,23 +574,37 @@ def encode_mp3(
 
     if cover_path is not None and cover_path.exists():
         cmd += [
-            "-i", str(cover_path),
-            "-map", "0:a",
-            "-map", "1:v",
-            "-c:v", "copy",
-            "-metadata:s:v", "title=Album cover",
-            "-metadata:s:v", "comment=Cover (front)",
+            "-i",
+            str(cover_path),
+            "-map",
+            "0:a",
+            "-map",
+            "1:v",
+            "-c:v",
+            "copy",
+            "-metadata:s:v",
+            "title=Album cover",
+            "-metadata:s:v",
+            "comment=Cover (front)",
         ]
 
     cmd += [
-        "-c:a", "libmp3lame",
-        "-b:a", bitrate,
-        "-ar", str(SAMPLE_RATE),
-        "-id3v2_version", "3",
-        "-metadata", f"title={title}",
-        "-metadata", f"album={album}",
-        "-metadata", f"artist={artist}",
-        "-metadata", f"track={track_num}/{total_tracks}",
+        "-c:a",
+        "libmp3lame",
+        "-b:a",
+        bitrate,
+        "-ar",
+        str(SAMPLE_RATE),
+        "-id3v2_version",
+        "3",
+        "-metadata",
+        f"title={title}",
+        "-metadata",
+        f"album={album}",
+        "-metadata",
+        f"artist={artist}",
+        "-metadata",
+        f"track={track_num}/{total_tracks}",
         str(tmp_mp3),
     ]
 
@@ -546,7 +615,9 @@ def encode_mp3(
     tmp_mp3.replace(mp3_path)
 
 
-WAV_FLUSH_SAMPLES = (10 * 1024 * 1024) // 4  # ~10 MB float32 buffer before flushing to disk
+WAV_FLUSH_SAMPLES = (
+    10 * 1024 * 1024
+) // 4  # ~10 MB float32 buffer before flushing to disk
 
 
 def synthesize_chapter_to_wav(
@@ -575,7 +646,11 @@ def synthesize_chapter_to_wav(
         for i, chunk in enumerate(chunks):
             work_items.append((chunk, i == len(chunks) - 1))
 
-    silence = np.zeros(int(SAMPLE_RATE * pause_seconds), dtype=np.float32) if pause_seconds > 0 else None
+    silence = (
+        np.zeros(int(SAMPLE_RATE * pause_seconds), dtype=np.float32)
+        if pause_seconds > 0
+        else None
+    )
     buffer: list[np.ndarray] = []
     buffered_samples = 0
     total_samples = 0
@@ -586,7 +661,10 @@ def synthesize_chapter_to_wav(
         unit="chunk",
         leave=False,
     )
-    with sf.SoundFile(str(wav_path), mode="w", samplerate=SAMPLE_RATE, channels=1, subtype="PCM_16") as wav_file:
+    with sf.SoundFile(
+        str(wav_path), mode="w", samplerate=SAMPLE_RATE, channels=1, subtype="PCM_16"
+    ) as wav_file:
+
         def flush() -> None:
             nonlocal buffered_samples
             if not buffer:
@@ -596,7 +674,9 @@ def synthesize_chapter_to_wav(
             buffered_samples = 0
 
         for chunk_text, is_para_end in pbar:
-            for _, _, audio in pipeline(chunk_text, voice=voice, speed=speed, split_pattern=r"\n+"):
+            for _, _, audio in pipeline(
+                chunk_text, voice=voice, speed=speed, split_pattern=r"\n+"
+            ):
                 if audio is not None and len(audio) > 0:
                     arr = np.asarray(audio, dtype=np.float32)
                     buffer.append(arr)
@@ -618,6 +698,7 @@ def synthesize_chapter_to_wav(
 
 
 # ---------- CLI helpers ----------
+
 
 def format_duration(seconds: float) -> str:
     mins, secs = divmod(int(round(seconds)), 60)
@@ -660,27 +741,100 @@ def build_parser() -> argparse.ArgumentParser:
         description="Convert a PDF into per-chapter MP3 audiobook files using Kokoro-82M.",
     )
     p.add_argument("pdf", nargs="?", type=Path, help="Path to the .pdf file")
-    p.add_argument("-o", "--output", type=Path, help="Output directory (default: <book>_audiobook next to the PDF)")
-    p.add_argument("-v", "--voice", default="af_heart", help="Kokoro voice name (default: af_heart)")
-    p.add_argument("-s", "--speed", type=float, default=1.0, help="Speech speed multiplier (default: 1.0)")
-    p.add_argument("-c", "--chapters", help="Chapters to convert, e.g. '1-3,5' or '2-' (1-indexed)")
-    p.add_argument("-p", "--pages", help="Specific pages to convert, e.g. '38-60' or '1-5,10-15' (1-indexed)")
-    p.add_argument("--toc-level", type=int, help="Max PDF bookmark/TOC depth for chapter splitting (default: auto)")
+    p.add_argument(
+        "-o",
+        "--output",
+        type=Path,
+        help="Output directory (default: <book>_audiobook next to the PDF)",
+    )
+    p.add_argument(
+        "-v",
+        "--voice",
+        default="af_heart",
+        help="Kokoro voice name (default: af_heart)",
+    )
+    p.add_argument(
+        "-s",
+        "--speed",
+        type=float,
+        default=1.0,
+        help="Speech speed multiplier (default: 1.0)",
+    )
+    p.add_argument(
+        "-c", "--chapters", help="Chapters to convert, e.g. '1-3,5' or '2-' (1-indexed)"
+    )
+    p.add_argument(
+        "-p",
+        "--pages",
+        help="Specific pages to convert, e.g. '38-60' or '1-5,10-15' (1-indexed)",
+    )
+    p.add_argument(
+        "--toc-level",
+        type=int,
+        help="Max PDF bookmark/TOC depth for chapter splitting (default: auto)",
+    )
     p.add_argument(
         "--pages-per-chapter",
         type=int,
         help=f"Split into fixed N-page chapters instead of TOC (fallback default when no TOC: {DEFAULT_PAGES_PER_CHAPTER})",
     )
-    p.add_argument("--margin-top", type=float, default=0.0, help="Skip text within top N points (headers)")
-    p.add_argument("--margin-bottom", type=float, default=0.0, help="Skip text within bottom N points (footers)")
-    p.add_argument("--no-cover", action="store_true", help="Do not embed page 1 as MP3 cover art")
-    p.add_argument("--bitrate", default="128k", help="MP3 bitrate, e.g. 64k, 128k, 192k (default: 128k)")
-    p.add_argument("--pause", type=float, default=0.5, help="Pause between paragraphs in seconds (default: 0.5)")
-    p.add_argument("--announce-title", action="store_true", help="Read chapter title aloud if not already at start")
-    p.add_argument("--no-companion-pdf", action="store_true", help="Do not generate a companion Visuals PDF for figures/tables")
-    p.add_argument("--overwrite", action="store_true", help="Re-generate existing MP3 files instead of skipping")
-    p.add_argument("--list-chapters", action="store_true", help="List detected chapters and exit")
-    p.add_argument("--list-voices", action="store_true", help="List available voices and exit")
+    p.add_argument(
+        "--margin-top",
+        type=float,
+        default=0.0,
+        help="Skip text within top N points (headers)",
+    )
+    p.add_argument(
+        "--margin-bottom",
+        type=float,
+        default=0.0,
+        help="Skip text within bottom N points (footers)",
+    )
+    p.add_argument(
+        "--no-cover", action="store_true", help="Do not embed page 1 as MP3 cover art"
+    )
+    p.add_argument(
+        "--bitrate",
+        default="128k",
+        help="MP3 bitrate, e.g. 64k, 128k, 192k (default: 128k)",
+    )
+    p.add_argument(
+        "--pause",
+        type=float,
+        default=0.5,
+        help="Pause between paragraphs in seconds (default: 0.5)",
+    )
+    p.add_argument(
+        "--announce-title",
+        action="store_true",
+        help="Read chapter title aloud if not already at start",
+    )
+    p.add_argument(
+        "--no-companion-pdf",
+        action="store_true",
+        help="Do not generate a companion Visuals PDF for figures/tables",
+    )
+    p.add_argument(
+        "--no-pronunciations",
+        action="store_true",
+        help="Skip custom pronunciation dictionary and normalization rules",
+    )
+    p.add_argument(
+        "--pronunciations",
+        type=Path,
+        help="Path to a custom pronunciations YAML file to use instead of the default",
+    )
+    p.add_argument(
+        "--overwrite",
+        action="store_true",
+        help="Re-generate existing MP3 files instead of skipping",
+    )
+    p.add_argument(
+        "--list-chapters", action="store_true", help="List detected chapters and exit"
+    )
+    p.add_argument(
+        "--list-voices", action="store_true", help="List available voices and exit"
+    )
     return p
 
 
@@ -724,7 +878,10 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     if not book.chapters:
-        print("Error: No readable text found in PDF (it may be a scanned image PDF without OCR).", file=sys.stderr)
+        print(
+            "Error: No readable text found in PDF (it may be a scanned image PDF without OCR).",
+            file=sys.stderr,
+        )
         return 1
 
     if args.list_chapters:
@@ -732,7 +889,10 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if shutil.which("ffmpeg") is None:
-        print("Error: ffmpeg is required for MP3 encoding. Install it with: brew install ffmpeg", file=sys.stderr)
+        print(
+            "Error: ffmpeg is required for MP3 encoding. Install it with: brew install ffmpeg",
+            file=sys.stderr,
+        )
         return 1
 
     if not (0.5 <= args.speed <= 2.5):
@@ -741,7 +901,9 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.chapters:
         try:
-            selected_ranges = parse_selection(args.chapters, len(book.chapters), unit_name="Chapter")
+            selected_ranges = parse_selection(
+                args.chapters, len(book.chapters), unit_name="Chapter"
+            )
         except ValueError as e:
             print(f"Error: {e}", file=sys.stderr)
             return 1
@@ -750,7 +912,11 @@ def main(argv: list[str] | None = None) -> int:
     else:
         chapters_to_run = book.chapters
 
-    out_dir: Path = (args.output or pdf_path.parent / f"{pdf_path.stem}_audiobook").expanduser().resolve()
+    out_dir: Path = (
+        (args.output or pdf_path.parent / f"{pdf_path.stem}_audiobook")
+        .expanduser()
+        .resolve()
+    )
     out_dir.mkdir(parents=True, exist_ok=True)
 
     if not args.no_companion_pdf and book.all_visuals:
@@ -763,7 +929,27 @@ def main(argv: list[str] | None = None) -> int:
         )
         for ch in book.chapters:
             ch.paragraphs = [replacements.get(p, p) for p in ch.paragraphs]
-        print(f"Visuals:  {len(book.all_visuals)} figure(s)/table(s) saved to {visuals_pdf_path.name}")
+        print(
+            f"Visuals:  {len(book.all_visuals)} figure(s)/table(s) saved to {visuals_pdf_path.name}"
+        )
+
+    if not args.no_pronunciations:
+        if args.pronunciations is not None:
+            dict_path = args.pronunciations.expanduser().resolve()
+            entries, rules = load_dictionary(global_path=dict_path, override_path=None)
+            print(f"Dict:     {dict_path}")
+        else:
+            override_path = find_book_pronunciations(pdf_path)
+            entries, rules = load_dictionary(override_path=override_path)
+            if override_path is not None:
+                print(f"Dict:     default + {override_path.name}")
+        for ch in book.chapters:
+            ch.paragraphs = [
+                p
+                if p.startswith("__VISUAL_MARKER_")
+                else apply_pronunciations(p, entries=entries, rules=rules)
+                for p in ch.paragraphs
+            ]
 
     pad = max(2, len(str(len(book.chapters))))
 
@@ -772,13 +958,19 @@ def main(argv: list[str] | None = None) -> int:
 
     print(f"Book:     {book.title} — {book.author}")
     print(f"Voice:    {args.voice} (speed {args.speed}x)")
-    print(f"Chapters: {len(chapters_to_run)} of {len(book.chapters)} ({book.total_pages} pages)")
+    print(
+        f"Chapters: {len(chapters_to_run)} of {len(book.chapters)} ({book.total_pages} pages)"
+    )
     print(f"Output:   {out_dir}")
     print()
 
     pending = [
-        ch for ch in chapters_to_run
-        if args.overwrite or not (chapter_mp3_path(ch).exists() and chapter_mp3_path(ch).stat().st_size > 0)
+        ch
+        for ch in chapters_to_run
+        if args.overwrite
+        or not (
+            chapter_mp3_path(ch).exists() and chapter_mp3_path(ch).stat().st_size > 0
+        )
     ]
     if not pending:
         print("All selected chapters already exist. Pass --overwrite to re-generate.")
@@ -810,7 +1002,9 @@ def main(argv: list[str] | None = None) -> int:
             filename = mp3_path.name
 
             if mp3_path.exists() and mp3_path.stat().st_size > 0 and not args.overwrite:
-                print(f"[{ch.index:0{pad}d}/{len(book.chapters)}] Skipping (exists): {filename}")
+                print(
+                    f"[{ch.index:0{pad}d}/{len(book.chapters)}] Skipping (exists): {filename}"
+                )
                 continue
 
             ch_t0 = time.monotonic()
@@ -848,7 +1042,9 @@ def main(argv: list[str] | None = None) -> int:
 
     total_elapsed = time.monotonic() - t_start
     print()
-    print(f"Done! Generated {format_duration(total_audio_sec)} of audio in {format_duration(total_elapsed)}.")
+    print(
+        f"Done! Generated {format_duration(total_audio_sec)} of audio in {format_duration(total_elapsed)}."
+    )
     print(f"Saved to: {out_dir}")
     return 0
 

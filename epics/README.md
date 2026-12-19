@@ -11,7 +11,7 @@ Structured implementation breakdown for all 17 items in [`roadmap/PRIORITY.md`](
 | 01 | [Mute Stops Immediately & Rejects Requests](done/01-mute-stops-immediately/EPIC.md) | High | Small | None | Done |
 | 02 | [Global Hotkeys (Stop & Mute Toggle)](done/02-global-hotkeys/EPIC.md) | High | Small–Medium | 01 | Done |
 | 03 | [Speak Selected Text Hotkey](done/03-speak-selected-text-hotkey/EPIC.md) | High | Small–Medium | 02 | Done |
-| 04 | [Custom Pronunciation Dictionary](04-pronunciation-dictionary/EPIC.md) | High | Small–Medium | None | Planned |
+| 04 | [Custom Pronunciation Dictionary](done/04-pronunciation-dictionary/EPIC.md) | High | Small–Medium | None | Done |
 
 ## Phase 2 — Playback Features, Filtering & Safety Net
 

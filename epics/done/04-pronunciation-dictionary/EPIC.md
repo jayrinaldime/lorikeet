@@ -1,9 +1,9 @@
 # Epic 04: Custom Pronunciation Dictionary
 
-- **Status:** Planned (spec ready)
+- **Status:** Done
 - **Priority:** High
 - **Phase:** 1
-- **Roadmap:** [`roadmap/pronunciation-dictionary.md`](../../roadmap/pronunciation-dictionary.md)
+- **Roadmap:** [`roadmap/done/pronunciation-dictionary.md`](../../../roadmap/done/pronunciation-dictionary.md)
 - **Dependencies:** None
 
 ## Goal
@@ -23,8 +23,8 @@ Fix mispronounced technical words and acronyms (e.g., `kubectl` → `kjˈubɛkt�
   - Plain whole-word (`\b...\b`) matching only for user YAML entries in v1.
   - Per-book merge helper: merges sibling `<book-stem>.pronunciations.yaml` or `pronunciations.yaml` next to the source book on top of the global YAML (allowing book-level overrides and `enabled: false`).
   - Live reload via file `mtime` cache for `server.py`.
-- Integrate into `clean_text()` in [`server.py`](../../server.py), and text prep in [`epub2audio.py`](../../epub2audio.py) and [`pdf2audio.py`](../../pdf2audio.py).
-- Add CLI flags `--no-pronunciations` and `--pronunciations <path>` on `epub2audio.py` and `pdf2audio.py`, plus `kokoro pronounce enable|disable <word>` in [`deploy/kokoro`](../../deploy/kokoro).
+- Integrate into `clean_text()` in [`server.py`](../../../server.py), and text prep in [`epub2audio.py`](../../../epub2audio.py) and [`pdf2audio.py`](../../../pdf2audio.py).
+- Add CLI flags `--no-pronunciations` and `--pronunciations <path>` on `epub2audio.py` and `pdf2audio.py`, plus `kokoro pronounce enable|disable <word>` in [`deploy/kokoro`](../../../deploy/kokoro).
 
 ## Stories
 | Story | Title | Files |

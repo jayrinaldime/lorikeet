@@ -11,11 +11,11 @@ As a user, I want one easy-to-edit YAML file (`~/.kokoro-tts/pronunciations.yaml
 - Whole-word (`\b...\b`) matching only for user entries.
 
 ## Acceptance Criteria
-- [ ] Loads valid YAML with comments, shorthand entries, and `{say, enabled}` entries.
-- [ ] Per-book file overrides global entries, including disabling a global word for one book.
-- [ ] Missing YAML file behaves as an empty dictionary (no errors).
-- [ ] Malformed YAML logs a clear warning and keeps previous valid rules / skips cleanly without crashing.
-- [ ] `enabled: false` entries are ignored.
+- [x] Loads valid YAML with comments, shorthand entries, and `{say, enabled}` entries.
+- [x] Per-book file overrides global entries, including disabling a global word for one book.
+- [x] Missing YAML file behaves as an empty dictionary (no errors).
+- [x] Malformed YAML logs a clear warning and keeps previous valid rules / skips cleanly without crashing.
+- [x] `enabled: false` entries are ignored.
 
 ## Tests
 - Unit tests in `tests/test_pronunciations.py`.
