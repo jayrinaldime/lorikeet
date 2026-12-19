@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
 """Antigravity Stop hook: send the agent's final reply to the local Kokoro service.
 The service decides what to speak (summary / whole reply) from the user's preference."""
+
+import hashlib
 import json
 import os
 import sys
 
 SETTINGS_PATH = os.path.expanduser("~/.kokoro-tts/settings.json")
+LAST_REPLY_HASH_PATH = os.path.expanduser("~/.kokoro-tts/last_reply_hash")
 
 
 def is_muted() -> bool:
@@ -14,6 +17,34 @@ def is_muted() -> bool:
             return bool(json.load(f).get("muted", False))
     except (OSError, ValueError, AttributeError):
         return False
+
+
+def is_subagent_turn(payload: dict) -> bool:
+    """Return True when the hook payload indicates a subagent turn."""
+    if payload.get("isSubagent") or payload.get("is_subagent"):
+        return True
+    if payload.get("agentType") == "subagent" or payload.get("parentConversationId"):
+        return True
+    transcript = str(payload.get("transcriptPath") or "")
+    return "/subagents/" in transcript or "\\subagents\\" in transcript
+
+
+def reply_hash(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def load_last_reply_hash() -> str | None:
+    try:
+        with open(LAST_REPLY_HASH_PATH) as f:
+            return f.read().strip() or None
+    except OSError:
+        return None
+
+
+def save_last_reply_hash(digest: str) -> None:
+    os.makedirs(os.path.dirname(LAST_REPLY_HASH_PATH), exist_ok=True)
+    with open(LAST_REPLY_HASH_PATH, "w") as f:
+        f.write(digest)
 
 
 def last_reply_step(path: str):
@@ -42,7 +73,10 @@ def full_content(path: str, step_index) -> str | None:
                 step = json.loads(line)
             except ValueError:
                 continue
-            if step.get("step_index") == step_index and step.get("type") == "PLANNER_RESPONSE":
+            if (
+                step.get("step_index") == step_index
+                and step.get("type") == "PLANNER_RESPONSE"
+            ):
                 return step.get("content")
     return None
 
@@ -63,11 +97,20 @@ def main():
     payload = json.load(sys.stdin)
     if payload.get("terminationReason") not in (None, "NO_TOOL_CALL"):
         return
+    if is_subagent_turn(payload):
+        return
     text = last_reply(payload.get("transcriptPath", ""))
     if not text.strip():
         return
+    digest = reply_hash(text)
+    if digest == load_last_reply_hash():
+        return
     import kokoro_client  # deployed next to this file; imported here so failures stay silent
-    kokoro_client.call("reply", text=text, timeout=2)  # returns immediately; service speaks async
+
+    kokoro_client.call(
+        "reply", text=text, source="reply", timeout=2
+    )  # returns immediately; service speaks async
+    save_last_reply_hash(digest)
 
 
 try:

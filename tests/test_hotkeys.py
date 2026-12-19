@@ -127,6 +127,8 @@ class TestLoadHotkeys:
             "mute": "",
             "selection": "ctrl+opt+r",
             "clipboard": "ctrl+opt+v",
+            "speed_up": "ctrl+opt+=",
+            "speed_down": "ctrl+opt+-",
             "extra": "ctrl+opt+e",
         }
 

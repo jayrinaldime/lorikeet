@@ -84,7 +84,13 @@ def test_speed_clamps_and_ignores_invalid():
 def test_settings_load_defaults_and_roundtrip(isolated_settings):
     assert server.load_settings() == server.DEFAULTS
 
-    updated = {**server.DEFAULTS, "voice": "bm_george", "speed": 1.5, "muted": True, "mode": "full"}
+    updated = {
+        **server.DEFAULTS,
+        "voice": "bm_george",
+        "speed": 1.5,
+        "muted": True,
+        "mode": "full",
+    }
     server.save_settings(updated)
     assert server.load_settings() == updated
 
@@ -101,20 +107,32 @@ def test_dispatch_unknown_and_malformed_requests():
 
 def test_dispatch_settings_set_and_muted_reply(isolated_settings, monkeypatch):
     enqueued = []
-    monkeypatch.setattr(server, "enqueue", lambda text, voice, speed: enqueued.append((text, voice, speed)) or 1)
+    monkeypatch.setattr(
+        server,
+        "enqueue",
+        lambda text, voice, speed: enqueued.append((text, voice, speed)) or 1,
+    )
 
-    res = server.dispatch(json.dumps({"cmd": "settings_set", "muted": True, "voice": "af_bella", "speed": 1.25}).encode())
+    res = server.dispatch(
+        json.dumps(
+            {"cmd": "settings_set", "muted": True, "voice": "af_bella", "speed": 1.25}
+        ).encode()
+    )
     assert res["ok"] is True
     assert res["muted"] is True
     assert res["voice"] == "af_bella"
     assert res["speed"] == 1.25
 
-    reply_res = server.dispatch(json.dumps({"cmd": "reply", "text": "<speak>Hello</speak>"}).encode())
+    reply_res = server.dispatch(
+        json.dumps({"cmd": "reply", "text": "<speak>Hello</speak>"}).encode()
+    )
     assert reply_res == {"ok": True, "status": "muted"}
     assert enqueued == []
 
     # force=True still speaks when muted in current behavior
-    forced = server.dispatch(json.dumps({"cmd": "speak", "text": "Forced.", "force": True}).encode())
+    forced = server.dispatch(
+        json.dumps({"cmd": "speak", "text": "Forced.", "force": True}).encode()
+    )
     assert forced["ok"] is True
     assert forced["status"] == "queued"
     assert len(enqueued) == 1
@@ -136,7 +154,9 @@ def test_settings_set_muted_true_calls_clear_all(isolated_settings, monkeypatch)
     assert calls == ["clear"]
     assert server.load_settings()["muted"] is True
 
-    res_unmute = server.dispatch(json.dumps({"cmd": "settings_set", "muted": False}).encode())
+    res_unmute = server.dispatch(
+        json.dumps({"cmd": "settings_set", "muted": False}).encode()
+    )
     assert res_unmute["ok"] is True
     assert res_unmute["muted"] is False
     assert calls == ["clear"]  # not called on unmute
@@ -149,3 +169,107 @@ def test_settings_set_muted_true_when_idle_is_noop(isolated_settings):
     assert res["ok"] is True
     assert res["muted"] is True
     assert server.load_settings()["muted"] is True
+
+
+def test_history_buffer_caps_at_maxlen_and_survives_clear_all():
+    server.history.clear()
+    server.clear_all()
+
+    for i in range(server.HISTORY_MAXLEN + 3):
+        server.enqueue(
+            f"History entry number {i} with enough words to be stored.", "af_heart", 1.0
+        )
+
+    assert len(server.history) == server.HISTORY_MAXLEN
+    # Newest is at index 0; oldest 3 entries were evicted
+    assert f"entry number {server.HISTORY_MAXLEN + 2}" in server.history[0]["text"]
+    assert "entry number 3" in server.history[-1]["text"]
+
+    # clear_all() must not wipe history
+    server.clear_all()
+    assert len(server.history) == server.HISTORY_MAXLEN
+
+    # record_history=False does not append duplicates
+    before_len = len(server.history)
+    server.enqueue("Temporary replay text.", "af_heart", 1.0, record_history=False)
+    assert len(server.history) == before_len
+    server.clear_all()
+    server.history.clear()
+
+
+def test_resolve_voice_precedence_and_fallback():
+    settings = {
+        **server.DEFAULTS,
+        "voice": "af_heart",
+        "voice_sources": {
+            "reply": "af_bella",
+            "clipboard": "bm_george",
+            "invalid_src": "not_a_real_voice",
+        },
+    }
+    # 1. Explicit valid voice wins over source and default
+    assert (
+        server.resolve_voice({"voice": "am_adam"}, settings, source="clipboard")
+        == "am_adam"
+    )
+    # 2. Invalid explicit voice falls back to source mapping
+    assert (
+        server.resolve_voice({"voice": "bogus"}, settings, source="clipboard")
+        == "bm_george"
+    )
+    # 3. Valid source mapping wins over default voice
+    assert server.resolve_voice({}, settings, source="reply") == "af_bella"
+    # 4. Invalid source mapping falls back to default voice
+    assert server.resolve_voice({}, settings, source="invalid_src") == "af_heart"
+    # 5. Unmapped or missing source falls back to default voice
+    assert server.resolve_voice({}, settings, source="extension") == "af_heart"
+    assert server.resolve_voice({}, settings, source=None) == "af_heart"
+
+
+def test_settings_set_voice_sources_and_dispatch(isolated_settings, monkeypatch):
+    enqueued = []
+    monkeypatch.setattr(
+        server,
+        "enqueue",
+        lambda text, voice, speed: enqueued.append((text, voice, speed)) or 1,
+    )
+
+    res = server.dispatch(
+        json.dumps(
+            {
+                "cmd": "settings_set",
+                "voice": "af_heart",
+                "voice_sources": {
+                    "reply": "af_bella",
+                    "clipboard": "bm_george",
+                    "bad": "no_such_voice",
+                },
+            }
+        ).encode()
+    )
+    assert res["ok"] is True
+    assert res["voice_sources"] == {"reply": "af_bella", "clipboard": "bm_george"}
+
+    r1 = server.dispatch(
+        json.dumps(
+            {"cmd": "speak", "text": "From clipboard.", "source": "clipboard"}
+        ).encode()
+    )
+    assert r1["voice"] == "bm_george"
+
+    r2 = server.dispatch(
+        json.dumps({"cmd": "reply", "text": "<speak>Hi.</speak>"}).encode()
+    )
+    assert r2["voice"] == "af_bella"
+
+    # Clearing a source override removes it cleanly
+    res2 = server.dispatch(
+        json.dumps({"cmd": "settings_set", "voice_sources": {"clipboard": ""}}).encode()
+    )
+    assert res2["voice_sources"] == {"reply": "af_bella"}
+    r3 = server.dispatch(
+        json.dumps(
+            {"cmd": "speak", "text": "Fallback now.", "source": "clipboard"}
+        ).encode()
+    )
+    assert r3["voice"] == "af_heart"

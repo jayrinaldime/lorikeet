@@ -39,7 +39,7 @@ except (OSError, json.JSONDecodeError):
     interrupt = True
 if interrupt:
     call("stop")
-print(json.dumps(call("speak", text=text, force=True)))
+print(json.dumps(call("speak", text=text, source="clipboard", force=True)))
 '
             elif [ "$1" = "--stdin" ]; then
               "$RT/.venv/bin/python" -c '
@@ -57,12 +57,43 @@ except (OSError, json.JSONDecodeError):
     interrupt = True
 if interrupt:
     call("stop")
-print(json.dumps(call("speak", text=text, force=True)))
+print(json.dumps(call("speak", text=text, source="cli", force=True)))
 '
             else
               kc say "$@"
             fi ;;
   skip|silence) kc stop ;;
+  clear|skip-backlog) kc clear_queue ;;
+  pause)    kc pause ;;
+  resume)   kc resume ;;
+  toggle-pause) kc toggle_pause ;;
+  history)
+    "$RT/.venv/bin/python" -c '
+import sys
+sys.path.insert(0, "'"$RT"'")
+from kokoro_client import call
+items = call("history").get("items", [])
+if not items:
+    print("No recent speech history.")
+    sys.exit(0)
+for item in items:
+    idx = item["index"] + 1
+    chunks = item["chunks"]
+    preview = item["preview"]
+    print(f"{idx}. ({chunks} chunks) {preview}")
+'
+    ;;
+  replay)
+    N="${2:-1}"
+    [[ "$N" =~ ^[0-9]+$ ]] && [ "$N" -ge 1 ] || { echo "usage: kokoro replay [n]  (1 = most recent)"; exit 1; }
+    IDX=$((N - 1))
+    "$RT/.venv/bin/python" -c '
+import json, sys
+sys.path.insert(0, "'"$RT"'")
+from kokoro_client import call
+print(json.dumps(call("replay", index=int(sys.argv[1]))))
+' "$IDX"
+    ;;
   pronounce)
     shift
     DICT="${KOKORO_PRONUNCIATIONS:-$HOME/.kokoro-tts/pronunciations.yaml}"
@@ -121,7 +152,9 @@ YAML
   *) cat <<EOF
 usage: kokoro <command>
   start | stop | restart | status | logs [n]
-  mute | unmute | skip (stop audio + clear queue)
+  mute | unmute | skip (stop audio + clear queue) | clear (drop queue only)
+  pause | resume | toggle-pause
+  history | replay [n]
   mode summary|full | voice <name> | speed <0.5-2.5>
   say <text> | say --clipboard | say --stdin
   pronounce enable <word> | disable <word> | edit

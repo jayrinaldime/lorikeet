@@ -23,7 +23,7 @@ Ordered by **priority**, **daily impact**, **effort**, and **dependencies**. Che
 
 ## Phase 2 — Playback Features, Filtering & Safety Net
 
-5. [ ] **[Hook & Queue Improvements](hook-and-queue-improvements.md)** (`Medium`, small)
+5. [x] **[Hook & Queue Improvements](done/hook-and-queue-improvements.md)** (`Medium`, small)
    - Skip subagent turns and de-duplicate identical replies in `speak_hook.py`.
    - Backlog-only `skip` (keep current sentence playing, drop queued chunks).
    - Optional queue depth badge in `menubar.py` and doc sync.
@@ -31,17 +31,17 @@ Ordered by **priority**, **daily impact**, **effort**, and **dependencies**. Che
 6. [x] **[Speak Clipboard Hotkey](done/speak-clipboard-hotkey.md)** (`Medium`, small)
    - Zero-permission sibling shortcut to read whatever plain text is already on the clipboard.
 
-7. [ ] **[True Pause / Resume](pause-resume.md)** (`Medium`, small–medium)
+7. [x] **[True Pause / Resume](done/pause-resume.md)** (`Medium`, small–medium)
    - Freeze current playback and resume without wiping the queue (`SIGSTOP`/`SIGCONT` or native audio pause).
 
-8. [ ] **[Rewind / Re-read Recent Speech](rewind-replay.md)** (`Medium`, medium)
+8. [x] **[Rewind / Re-read Recent Speech](done/rewind-replay.md)** (`Medium`, medium)
    - Retain a bounded history of recent spoken replies/chunks so you can replay what you missed.
    - Requires choosing the preferred rewind mode first (last reply, chunk, N seconds, or history list).
 
 9. [ ] **[Smarter Whole-Reply Filtering](smart-whole-reply-filtering.md)** (`Medium`, small)
    - Collapse noisy code blocks, stack traces, JSON blobs, long paths, and URLs in whole-reply mode.
 
-10. [ ] **[Tests & Hardening](tests-and-hardening.md)** (`Medium`, medium) *(start `pytest` foundation alongside Phase 1)*
+10. [x] **[Tests & Hardening](done/tests-and-hardening.md)** (`Medium`, medium) *(start `pytest` foundation alongside Phase 1)*
     - 3-layer strategy: fast unit tests, mocked engine/socket tests (`tmp_path/kokoro.sock`), and short manual smoke checklists per epic.
     - Reboot test and 24 h soak test; optional `sounddevice` playback and idle model unload.
 
@@ -50,13 +50,13 @@ Ordered by **priority**, **daily impact**, **effort**, and **dependencies**. Che
 
 ## Phase 3 — Quality-of-Life Extras, New Surfaces & Distribution
 
-11. [ ] **[Speed Up / Slow Down Hotkeys](speed-control-hotkeys.md)** (`Low`, small)
+11. [x] **[Speed Up / Slow Down Hotkeys](done/speed-control-hotkeys.md)** (`Low`, small)
     - Global shortcuts to nudge speed by `±0.25×` without opening the menu bar.
 
-12. [ ] **[Per-Source Voices](per-source-voices.md)** (`Low`, small)
+12. [x] **[Per-Source Voices](done/per-source-voices.md)** (`Low`, small)
     - Distinct voices for `reply`, `selection`, `clipboard`, and `extension` sources.
 
-13. [ ] **[Auto-Mute (Calls, Focus & Lock Screen)](auto-mute-context.md)** (`Low`, medium)
+13. [x] **[Auto-Mute (Calls, Focus & Lock Screen)](done/auto-mute-context.md)** (`Low`, medium)
     - Optional automatic muting on screen lock, Focus/DND, or active microphone/call.
 
 14. [ ] **[Save Spoken Text / Selection as MP3](save-to-mp3.md)** (`Low`, medium)

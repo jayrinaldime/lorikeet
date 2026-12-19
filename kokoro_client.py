@@ -11,13 +11,16 @@ Also usable from the shell:
     kokoro_client.py say <text...>
     kokoro_client.py status
 """
+
 import json
 import os
 import socket
 import sys
 from pathlib import Path
 
-SOCKET_PATH = os.environ.get("KOKORO_SOCK") or str(Path.home() / ".kokoro-tts" / "kokoro.sock")
+SOCKET_PATH = os.environ.get("KOKORO_SOCK") or str(
+    Path.home() / ".kokoro-tts" / "kokoro.sock"
+)
 
 
 class ServiceError(Exception):
@@ -58,7 +61,7 @@ def main(argv):
             _status()
             return 0
         if cmd == "say":
-            resp = call("speak", text=" ".join(rest))
+            resp = call("speak", text=" ".join(rest), source="cli")
         else:
             args = json.loads(rest[0]) if rest else {}
             resp = call(cmd, **args)
@@ -66,8 +69,11 @@ def main(argv):
         print(f"invalid JSON: {e}", file=sys.stderr)
         return 1
     except OSError as e:
-        print(f"service not reachable at {SOCKET_PATH} ({e.__class__.__name__}); "
-              "the model may still be loading, see: kokoro logs", file=sys.stderr)
+        print(
+            f"service not reachable at {SOCKET_PATH} ({e.__class__.__name__}); "
+            "the model may still be loading, see: kokoro logs",
+            file=sys.stderr,
+        )
         return 2
     except ServiceError as e:
         print(f"error: {e}", file=sys.stderr)

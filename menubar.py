@@ -18,6 +18,14 @@ from AppKit import (
 )
 from PyObjCTools import AppHelper
 
+from context_mute import (
+    PollingWatcher,
+    ScreenLockWatcher,
+    is_focus_active,
+    is_mic_active,
+    load_auto_mute_prefs,
+    save_auto_mute_prefs,
+)
 from hotkey_recorder import record_hotkey, show_warning_alert
 from hotkeys import (
     DEFAULT_HOTKEYS,
@@ -37,7 +45,17 @@ from selection import (
 log = logging.getLogger(__name__)
 
 SPEEDS = [1.0, 1.25, 1.5, 1.75, 2.0]
+SPEED_STEP = 0.25
+MIN_SPEED = 0.5
+MAX_SPEED = 2.5
 MODES = {"summary": "Summary only", "full": "Whole reply"}
+
+
+def step_speed(
+    current: float, delta: float, min_s: float = MIN_SPEED, max_s: float = MAX_SPEED
+) -> float:
+    """Nudge playback speed by delta, clamped to [min_s, max_s] without float drift."""
+    return max(min_s, min(max_s, round(float(current) + float(delta), 2)))
 
 
 PREFS = Path.home() / ".kokoro-tts" / "menubar.json"
@@ -147,9 +165,19 @@ class KokoroBar(rumps.App):
         }
         self.status = rumps.MenuItem("Starting…")
         self.mute = rumps.MenuItem("Mute", callback=self.toggle_mute)
+        self.pause_item = rumps.MenuItem("Pause", callback=self.toggle_pause)
         self.stop_item = rumps.MenuItem(
             "Stop speaking", callback=lambda _: self.post("stop")
         )
+        self.clear_queue_item = rumps.MenuItem(
+            "Skip queued", callback=lambda _: self.post("clear_queue")
+        )
+        self.replay_last_item = rumps.MenuItem(
+            "Replay last", callback=lambda _: self.post("replay", index=0)
+        )
+        self.recent_menu = rumps.MenuItem("Recent replies")
+        self._last_history_sig = None
+        self.paused = False
         self.speak_selection_item = rumps.MenuItem(
             "Speak selection", callback=lambda _: self.trigger_speak_selection()
         )
@@ -169,6 +197,12 @@ class KokoroBar(rumps.App):
         self.speeds = {
             s: rumps.MenuItem(f"{s:g}×", callback=self.set_speed) for s in SPEEDS
         }
+        self.speed_up_item = rumps.MenuItem(
+            "Speed up", callback=lambda _: self.nudge_speed(SPEED_STEP)
+        )
+        self.speed_down_item = rumps.MenuItem(
+            "Slow down", callback=lambda _: self.nudge_speed(-SPEED_STEP)
+        )
         self.voice_menu = rumps.MenuItem("Voice")
         self.voices = {}
         self.hotkey_actions = {
@@ -190,6 +224,16 @@ class KokoroBar(rumps.App):
                 self.speak_clipboard_item,
                 self.trigger_speak_clipboard,
             ),
+            "speed_up": (
+                "Speed up",
+                self.speed_up_item,
+                lambda: AppHelper.callAfter(self.nudge_speed, SPEED_STEP),
+            ),
+            "speed_down": (
+                "Slow down",
+                self.speed_down_item,
+                lambda: AppHelper.callAfter(self.nudge_speed, -SPEED_STEP),
+            ),
         }
         self.hotkey_items = {
             name: rumps.MenuItem(label, callback=self._make_edit_hotkey_callback(name))
@@ -201,7 +245,15 @@ class KokoroBar(rumps.App):
             self.mute,
             None,
             ("What to speak", list(self.modes.values())),
-            ("Speed", list(self.speeds.values())),
+            (
+                "Speed",
+                [
+                    *self.speeds.values(),
+                    None,
+                    self.speed_up_item,
+                    self.speed_down_item,
+                ],
+            ),
             self.voice_menu,
             ("Menu bar icon", list(self.icon_items.values())),
             (
@@ -216,7 +268,11 @@ class KokoroBar(rumps.App):
             # self.speak_selection_item,  # re-enable with KokoroVoice.app (Epic 16)
             self.speak_clipboard_item,
             self.selection_interrupt_item,
+            self.pause_item,
+            self.clear_queue_item,
             self.stop_item,
+            self.replay_last_item,
+            self.recent_menu,
             rumps.MenuItem("Restart service", callback=self.restart),
             None,
             rumps.MenuItem("Quit menu icon", callback=self.quit_app),
@@ -225,8 +281,72 @@ class KokoroBar(rumps.App):
         self.hotkey_config = load_hotkeys(PREFS)
         self.hotkeys = HotkeyManager()
         self._register_hotkeys()
+        self.auto_mute_prefs = load_auto_mute_prefs(PREFS)
+        self.auto_mute_labels = {
+            "screen_lock": "Screen lock",
+            "mic": "Active microphone (calls)",
+            "focus": "Focus / Do Not Disturb",
+        }
+        self.auto_mute_items = {
+            key: rumps.MenuItem(label, callback=self._make_auto_mute_callback(key))
+            for key, label in self.auto_mute_labels.items()
+        }
+        for key, item in self.auto_mute_items.items():
+            item.state = bool(self.auto_mute_prefs.get(key, False))
+        # Insert Auto-mute submenu right after Mute
+        self.menu.insert_after(
+            "Mute",
+            ("Auto-mute", list(self.auto_mute_items.values())),
+        )
+        self.screen_lock_watcher = ScreenLockWatcher(
+            lambda locked: AppHelper.callAfter(
+                self._on_context_mute, "screen_lock", locked
+            )
+        )
+        self.mic_watcher = PollingWatcher(
+            is_mic_active,
+            lambda active: AppHelper.callAfter(self._on_context_mute, "mic", active),
+            interval=2.0,
+        )
+        self.focus_watcher = PollingWatcher(
+            is_focus_active,
+            lambda active: AppHelper.callAfter(self._on_context_mute, "focus", active),
+            interval=5.0,
+        )
+        self._sync_auto_mute_watchers()
         self.timer = rumps.Timer(self.refresh, 3)
         self.timer.start()
+        self.refresh(None)
+
+    def _make_auto_mute_callback(self, key):
+        def _callback(_sender):
+            new_val = not bool(self.auto_mute_prefs.get(key, False))
+            self.auto_mute_prefs[key] = new_val
+            self.auto_mute_items[key].state = new_val
+            save_auto_mute_prefs(self.auto_mute_prefs, PREFS)
+            if not new_val:
+                self._on_context_mute(key, False)
+            self._sync_auto_mute_watchers()
+
+        return _callback
+
+    def _sync_auto_mute_watchers(self):
+        if self.auto_mute_prefs.get("screen_lock"):
+            self.screen_lock_watcher.start()
+        else:
+            self.screen_lock_watcher.stop()
+        if self.auto_mute_prefs.get("mic"):
+            self.mic_watcher.start()
+        else:
+            self.mic_watcher.stop()
+        if self.auto_mute_prefs.get("focus"):
+            self.focus_watcher.start()
+        else:
+            self.focus_watcher.stop()
+
+    def _on_context_mute(self, reason: str, active: bool):
+        log.info("Auto-mute %s -> %s", reason, active)
+        self.post("auto_mute_set", reason=reason, active=bool(active))
         self.refresh(None)
 
     def _make_edit_hotkey_callback(self, name):
@@ -287,6 +407,9 @@ class KokoroBar(rumps.App):
 
     def quit_app(self, _):
         self.hotkeys.unregister_all()
+        self.screen_lock_watcher.stop()
+        self.mic_watcher.stop()
+        self.focus_watcher.stop()
         rumps.quit_application()
 
     def set_icon(self, state):
@@ -296,10 +419,48 @@ class KokoroBar(rumps.App):
         img = render(self.icon_name, state)
         if item is not None and img is not None:
             item.setImage_(img)
-            item.setTitle_("")
             self.icon_state = (state, self.icon_name)
         else:  # symbols unavailable: fall back to text
             self.title = {"on": "TTS", "muted": "TTS ✕", "off": "TTS ?"}[state]
+
+    def set_badge(self, count: int):
+        item = getattr(getattr(self, "_nsapp", None), "nsstatusitem", None)
+        if item is not None and self.icon_state is not None:
+            item.setTitle_(f" {count}" if count > 0 else "")
+
+    def _refresh_recent_menu(self, items):
+        sig = tuple((it["id"], it["preview"]) for it in items)
+        if sig == self._last_history_sig:
+            return
+        self._last_history_sig = sig
+        try:
+            self.recent_menu.clear()
+        except Exception:
+            pass
+        if not items:
+            empty = rumps.MenuItem("No recent replies")
+            empty.set_callback(None)
+            self.recent_menu.add(empty)
+            return
+        for it in items:
+            idx = it["index"]
+            title = f"{idx + 1}. {it['preview']}"
+            self.recent_menu.add(
+                rumps.MenuItem(title, callback=self._make_replay_callback(idx))
+            )
+
+    def _make_replay_callback(self, index):
+        def _callback(_sender):
+            self.post("replay", index=index)
+
+        return _callback
+
+    def toggle_pause(self, _):
+        resp = self.post("toggle_pause")
+        if resp and resp.get("ok"):
+            self.paused = bool(resp.get("paused", False))
+            self.pause_item.title = "Resume" if self.paused else "Pause"
+            self.refresh(None)
 
     def post(self, cmd, **args):
         try:
@@ -320,18 +481,30 @@ class KokoroBar(rumps.App):
         try:
             s = call("settings_get")
             q = call("queue")
+            hist = call("history")
         except Exception:
             self.set_icon("off")
+            self.set_badge(0)
             self.status.title = "Service not running"
             return
         if not self.voices:
             self.build_voices(s["voices"])
         self.settings = s
-        self.set_icon("muted" if s["muted"] else "on")
+        eff_muted = bool(s.get("effective_muted", s["muted"]))
+        auto_reasons = s.get("auto_muted_reasons") or []
+        self.set_icon("muted" if eff_muted else "on")
         busy = q["pending_chunks"] + q["ready_audio"]
-        self.status.title = f"{s['voice']} · {s['speed']:g}×" + (
-            f" · speaking ({busy} queued)" if busy else ""
-        )
+        self.paused = bool(q.get("paused", False))
+        self.pause_item.title = "Resume" if self.paused else "Pause"
+        self.set_badge(busy)
+        suffix = ""
+        if self.paused:
+            suffix = f" · paused ({busy} queued)" if busy else " · paused"
+        elif auto_reasons:
+            suffix = f" · auto-muted ({', '.join(auto_reasons)})"
+        elif busy:
+            suffix = f" · speaking ({busy} queued)"
+        self.status.title = f"{s['voice']} · {s['speed']:g}×{suffix}"
         self.mute.state = s["muted"]
         for k, item in self.modes.items():
             item.state = s["mode"] == k
@@ -341,6 +514,7 @@ class KokoroBar(rumps.App):
             item.state = ICON_CHOICES[label] == self.icon_name
         for n, item in self.voices.items():
             item.state = n == s["voice"]
+        self._refresh_recent_menu(hist.get("items", []))
 
     def pick_icon(self, sender):
         self.icon_name = ICON_CHOICES[sender.title]
@@ -377,7 +551,7 @@ class KokoroBar(rumps.App):
             return
         if self.selection_interrupt:
             self.post("stop")
-        self.post("speak", text=text, force=True)
+        self.post("speak", text=text, source="selection", force=True)
 
     def trigger_speak_clipboard(self):
         threading.Thread(target=self._speak_clipboard, daemon=True).start()
@@ -388,7 +562,7 @@ class KokoroBar(rumps.App):
             return
         if self.selection_interrupt:
             self.post("stop")
-        self.post("speak", text=text, force=True)
+        self.post("speak", text=text, source="clipboard", force=True)
 
     def toggle_selection_interrupt(self, _):
         self.selection_interrupt = not self.selection_interrupt
@@ -403,6 +577,16 @@ class KokoroBar(rumps.App):
     def set_speed(self, sender):
         self.post("settings_set", speed=float(sender.title.rstrip("×")))
         self.refresh(None)
+
+    def nudge_speed(self, delta):
+        current = self.settings.get("speed", 1.0)
+        new_speed = step_speed(current, delta)
+        if new_speed == current:
+            return
+        resp = self.post("settings_set", speed=new_speed)
+        if resp and resp.get("ok"):
+            self.settings["speed"] = resp.get("speed", new_speed)
+            self.refresh(None)
 
     def set_voice(self, sender):
         self.post("settings_set", voice=sender.title)

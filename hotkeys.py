@@ -17,6 +17,8 @@ DEFAULT_HOTKEYS: dict[str, str] = {
     "mute": "ctrl+opt+m",
     "selection": "ctrl+opt+r",
     "clipboard": "ctrl+opt+v",
+    "speed_up": "ctrl+opt+=",
+    "speed_down": "ctrl+opt+-",
 }
 
 # Carbon modifier masks (HIToolbox/Events.h)
