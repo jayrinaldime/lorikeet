@@ -1,0 +1,6 @@
+{
+  "name": "kokoro-voice",
+  "displayName": "Kokoro Voice",
+  "description": "Reads the agent's replies aloud with the local Kokoro text-to-speech service. Choose a spoken summary or the whole reply, voice and speed from the menu bar icon or the kokoro command.",
+  "version": "0.1.0"
+}

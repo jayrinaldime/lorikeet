@@ -1,0 +1,39 @@
+#!/bin/bash
+# Installs the Kokoro TTS service (launchd) and the Antigravity plugin from this repo.
+set -euo pipefail
+SRC="$(cd "$(dirname "$0")/.." && pwd)"
+RT="$HOME/.local/share/kokoro-tts"
+PLUGIN="$HOME/.gemini/config/plugins/kokoro-voice"
+PLIST="$HOME/Library/LaunchAgents/com.user.kokoro-tts.plist"
+DOMAIN="gui/$(id -u)"
+
+echo "==> Runtime -> $RT"
+mkdir -p "$RT" "$HOME/.local/bin" "$HOME/Library/Logs" "$HOME/Library/LaunchAgents"
+cp "$SRC/server.py" "$SRC/kokoro_client.py" "$SRC/speak_hook.py" "$SRC/menubar.py" "$SRC/pyproject.toml" "$SRC/uv.lock" "$RT/"
+cp "$SRC/deploy/kokoro" "$RT/kokoro" && chmod +x "$RT/kokoro"
+ln -sf "$RT/kokoro" "$HOME/.local/bin/kokoro"
+(cd "$RT" && uv sync --python 3.12)
+
+echo "==> Pre-downloading model + all voices (so no network is needed later)"
+"$RT/.venv/bin/python" - <<'EOF'
+from huggingface_hub import snapshot_download
+snapshot_download("hexgrad/Kokoro-82M", allow_patterns=["config.json", "kokoro-v1_0.pth", "voices/*.pt"])
+EOF
+
+echo "==> launchd service"
+sed "s|__HOME__|$HOME|g" "$SRC/deploy/com.user.kokoro-tts.plist" > "$PLIST"
+launchctl bootout "$DOMAIN/com.user.kokoro-tts" 2>/dev/null || true; sleep 2
+launchctl bootstrap "$DOMAIN" "$PLIST"
+
+echo "==> Menu bar icon"
+MB="$HOME/Library/LaunchAgents/com.user.kokoro-menubar.plist"
+sed "s|__HOME__|$HOME|g" "$SRC/deploy/com.user.kokoro-menubar.plist" > "$MB"
+launchctl bootout "$DOMAIN/com.user.kokoro-menubar" 2>/dev/null || true; sleep 2
+launchctl bootstrap "$DOMAIN" "$MB"
+
+echo "==> Antigravity plugin -> $PLUGIN"
+mkdir -p "$PLUGIN"
+cp -R "$SRC/deploy/plugin/." "$PLUGIN/"
+sed -i '' "s|__HOME__|$HOME|g" "$PLUGIN/hooks.json"
+
+echo "Done. Try: kokoro status   (model takes ~10s to load)"
