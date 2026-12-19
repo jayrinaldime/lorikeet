@@ -18,24 +18,53 @@ Ordered by **daily impact**, **effort**, and **dependencies**. Check items off a
    - Backlog-only `skip` (keep current sentence playing, drop queued chunks).
    - Optional queue depth badge in `menubar.py` and doc sync.
 
-## Phase 2 — Playback Feature & Safety Net
+## Phase 2 — Playback Features & Safety Net
 
-4. [ ] **[Rewind / Re-read Recent Speech](rewind-replay.md)** (`Medium`, medium)
+4. [ ] **[Speak Selected Text Hotkey](speak-selection-hotkey.md)** (`High`, small–medium)
+   - OS-level hotkey to grab highlighted text in any app and send it to `speak` over the Unix socket.
+   - Reuses the global hotkey infrastructure from #2 and covers "read selection" across all apps (not just Chrome).
+
+5. [ ] **[Speak Clipboard Hotkey](speak-clipboard-hotkey.md)** (`Medium`, small)
+   - Zero-permission sibling shortcut to read whatever plain text is already on the clipboard.
+
+6. [ ] **[True Pause / Resume](pause-resume.md)** (`Medium`, small–medium)
+   - Freeze current playback and resume without wiping the queue (`SIGSTOP`/`SIGCONT` or native audio pause).
+
+7. [ ] **[Rewind / Re-read Recent Speech](rewind-replay.md)** (`Medium`, medium)
    - Retain a bounded history of recent spoken replies/chunks so you can replay what you missed.
    - Requires choosing the preferred rewind mode first (last reply, chunk, N seconds, or history list).
 
-5. [ ] **[Tests & Hardening](tests-and-hardening.md)** (`Medium`, medium)
-   - Unit tests (`clean_text`, `split_chunks`, `pick_text`, settings load/save, socket `dispatch`).
-   - Engine tests (ordering, cap ≤ 5, `stop`/mute clearing everything).
-   - Reboot test and 24 h soak test; optional `sounddevice` playback and idle model unload.
+8. [ ] **[Custom Pronunciation Dictionary](pronunciation-dictionary.md)** (`High`, small)
+   - Apply user-defined whole-word replacements from `~/.kokoro-tts/pronunciations.yaml` inside `clean_text()` (shared with `epub2audio.py` and `pdf2audio.py`, with per-word enable/disable and per-book YAML overrides).
+   - Confirmed real issue: `kubectl` currently phonemizes to `kjˈubɛktᵊl` ("cube-eck-tul").
 
-## Phase 3 — Larger New Surfaces & Distribution
+9. [ ] **[Smarter Whole-Reply Filtering](smart-whole-reply-filtering.md)** (`Medium`, small)
+   - Collapse noisy code blocks, stack traces, JSON blobs, long paths, and URLs in whole-reply mode.
 
-6. [ ] **[Chrome Extension (Read Web Pages Aloud)](chrome-extension.md)** (`Medium`, large)
-   - Local loopback HTTP listener with Bearer token auth (`~/.kokoro-tts/token`, `0600`) + MV3 extension under `extension/`.
-   - Full spec in [`docs/CHROME_EXTENSION_PLAN.md`](../docs/CHROME_EXTENSION_PLAN.md).
+10. [ ] **[Tests & Hardening](tests-and-hardening.md)** (`Medium`, medium)
+    - Unit tests (`clean_text`, `split_chunks`, `pick_text`, settings load/save, socket `dispatch`).
+    - Engine tests (ordering, cap ≤ 5, `stop`/mute clearing everything).
+    - Reboot test and 24 h soak test; optional `sounddevice` playback and idle model unload.
 
-7. [ ] **[macOS Drag-and-Drop `.app` / `.dmg` Packaging](macos-packaging.md)** (`Low`, large)
-   - Self-contained `KokoroVoice.app` bundle with embedded `python-build-standalone` and `.venv`.
-   - Full guide in [`docs/MACOS_PACKAGING.md`](../docs/MACOS_PACKAGING.md).
-   - Best done last once the core feature set settles.
+## Phase 3 — Quality-of-Life Extras, New Surfaces & Distribution
+
+11. [ ] **[Speed Up / Slow Down Hotkeys](speed-control-hotkeys.md)** (`Low`, small)
+    - Global shortcuts to nudge speed by `±0.25×` without opening the menu bar.
+
+12. [ ] **[Per-Source Voices](per-source-voices.md)** (`Low`, small)
+    - Distinct voices for `reply`, `selection`, `clipboard`, and `extension` sources.
+
+13. [ ] **[Auto-Mute (Calls, Focus & Lock Screen)](auto-mute-context.md)** (`Low`, medium)
+    - Optional automatic muting on screen lock, Focus/DND, or active microphone/call.
+
+14. [ ] **[Save Spoken Text / Selection as MP3](save-to-mp3.md)** (`Low`, medium)
+    - Export text or the last reply as an MP3 reusing the existing `epub2audio.py` / `pdf2audio.py` pipeline.
+
+15. [ ] **[Chrome Extension (Read Web Pages Aloud)](chrome-extension.md)** (`Medium`, large)
+    - Local loopback HTTP listener with Bearer token auth (`~/.kokoro-tts/token`, `0600`) + MV3 extension under `extension/`.
+    - Full spec in [`docs/CHROME_EXTENSION_PLAN.md`](../docs/CHROME_EXTENSION_PLAN.md).
+
+16. [ ] **[macOS Drag-and-Drop `.app` / `.dmg` Packaging](macos-packaging.md)** (`Low`, large)
+    - Self-contained `KokoroVoice.app` bundle with embedded `python-build-standalone` and `.venv`.
+    - Full guide in [`docs/MACOS_PACKAGING.md`](../docs/MACOS_PACKAGING.md).
+    - Best done last once the core feature set settles.
