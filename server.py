@@ -281,6 +281,8 @@ def cmd_settings_set(args):
     if args.get("mode") in MODES:
         s["mode"] = args["mode"]
     save_settings(s)
+    if args.get("muted") is True:
+        clear_all()
     return s
 
 

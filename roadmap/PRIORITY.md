@@ -4,7 +4,7 @@ Ordered by **priority**, **daily impact**, **effort**, and **dependencies**. Che
 
 ## Phase 1 — High-Priority Daily-Use Wins
 
-1. [ ] **[Mute Stops Immediately & Rejects Requests](pause-incoming-tts.md)** (`High`, small)
+1. [x] **[Mute Stops Immediately & Rejects Requests](done/pause-incoming-tts.md)** (`High`, small)
    - Call `clear_all()` when `muted` is set to `true` in `server.py`.
    - Exit early in `speak_hook.py` when `muted` is `true` so transcripts aren't parsed or sent over the socket.
    - Prerequisite for the mute hotkey to feel right immediately.

@@ -124,3 +124,28 @@ def test_dispatch_speak_requires_string_text(isolated_settings):
     res = server.dispatch(json.dumps({"cmd": "speak", "text": 123}).encode())
     assert res["ok"] is False
     assert "'text'" in res["error"]
+
+
+def test_settings_set_muted_true_calls_clear_all(isolated_settings, monkeypatch):
+    calls = []
+    monkeypatch.setattr(server, "clear_all", lambda: calls.append("clear"))
+
+    res = server.dispatch(json.dumps({"cmd": "settings_set", "muted": True}).encode())
+    assert res["ok"] is True
+    assert res["muted"] is True
+    assert calls == ["clear"]
+    assert server.load_settings()["muted"] is True
+
+    res_unmute = server.dispatch(json.dumps({"cmd": "settings_set", "muted": False}).encode())
+    assert res_unmute["ok"] is True
+    assert res_unmute["muted"] is False
+    assert calls == ["clear"]  # not called on unmute
+    assert server.load_settings()["muted"] is False
+
+
+def test_settings_set_muted_true_when_idle_is_noop(isolated_settings):
+    server.clear_all()
+    res = server.dispatch(json.dumps({"cmd": "settings_set", "muted": True}).encode())
+    assert res["ok"] is True
+    assert res["muted"] is True
+    assert server.load_settings()["muted"] is True

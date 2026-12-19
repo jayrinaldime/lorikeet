@@ -26,7 +26,6 @@ See [PRIORITY.md](PRIORITY.md) for the phased implementation order.
 
 ### Controls & Playback
 - [Global Hotkeys (Stop & Mute Toggle)](global-stop-hotkey.md) — System-wide keyboard shortcuts to stop/clear the queue and toggle mute/unmute from any app.
-- [Mute Stops Immediately & Rejects Requests](pause-incoming-tts.md) — Upgrade Mute to immediately stop playback, clear the queue, and skip hook/server processing while keeping the service running.
 - [True Pause / Resume](pause-resume.md) — Freeze playback mid-queue and pick up right where you left off without wiping the queue.
 - [Rewind / Re-read Recent Speech](rewind-replay.md) — Replay what was just said with configurable rewind behavior (last reply, chunk, time offset, or history list).
 - [Speak Selected Text Hotkey](speak-selection-hotkey.md) — OS-level hotkey to read any highlighted text aloud in any macOS app while running in the background.

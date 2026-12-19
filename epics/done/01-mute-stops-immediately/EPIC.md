@@ -1,9 +1,9 @@
 # Epic 01: Mute Stops Immediately & Rejects Requests
 
-- **Status:** Planned
+- **Status:** Done
 - **Priority:** High
 - **Phase:** 1
-- **Roadmap:** [`roadmap/pause-incoming-tts.md`](../../roadmap/pause-incoming-tts.md)
+- **Roadmap:** [`roadmap/done/pause-incoming-tts.md`](../../../roadmap/done/pause-incoming-tts.md)
 - **Dependencies:** None
 
 ## Goal

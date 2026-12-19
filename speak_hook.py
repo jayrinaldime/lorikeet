@@ -5,6 +5,16 @@ import json
 import os
 import sys
 
+SETTINGS_PATH = os.path.expanduser("~/.kokoro-tts/settings.json")
+
+
+def is_muted() -> bool:
+    try:
+        with open(SETTINGS_PATH) as f:
+            return bool(json.load(f).get("muted", False))
+    except (OSError, ValueError, AttributeError):
+        return False
+
 
 def last_reply_step(path: str):
     found = None
@@ -48,6 +58,8 @@ def last_reply(path: str) -> str:
 
 
 def main():
+    if is_muted():
+        return
     payload = json.load(sys.stdin)
     if payload.get("terminationReason") not in (None, "NO_TOOL_CALL"):
         return

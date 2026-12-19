@@ -6,12 +6,12 @@ Structured implementation breakdown for all 16 items in [`roadmap/PRIORITY.md`](
 
 ## Phase 1 — High-Priority Daily-Use Wins
 
-| # | Epic | Priority | Size | Dependencies |
-|---|---|---|---|---|
-| 01 | [Mute Stops Immediately & Rejects Requests](01-mute-stops-immediately/EPIC.md) | High | Small | None |
-| 02 | [Global Hotkeys (Stop & Mute Toggle)](02-global-hotkeys/EPIC.md) | High | Small–Medium | 01 |
-| 03 | [Speak Selected Text Hotkey](03-speak-selected-text-hotkey/EPIC.md) | High | Small–Medium | 02 |
-| 04 | [Custom Pronunciation Dictionary](04-pronunciation-dictionary/EPIC.md) | High | Small–Medium | None |
+| # | Epic | Priority | Size | Dependencies | Status |
+|---|---|---|---|---|---|
+| 01 | [Mute Stops Immediately & Rejects Requests](done/01-mute-stops-immediately/EPIC.md) | High | Small | None | Done |
+| 02 | [Global Hotkeys (Stop & Mute Toggle)](02-global-hotkeys/EPIC.md) | High | Small–Medium | 01 | Planned |
+| 03 | [Speak Selected Text Hotkey](03-speak-selected-text-hotkey/EPIC.md) | High | Small–Medium | 02 | Planned |
+| 04 | [Custom Pronunciation Dictionary](04-pronunciation-dictionary/EPIC.md) | High | Small–Medium | None | Planned |
 
 ## Phase 2 — Playback Features, Filtering & Safety Net
 

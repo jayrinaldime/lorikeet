@@ -156,10 +156,13 @@ class KokoroBar(rumps.App):
         self.refresh(None)
 
     def toggle_mute(self, _):
-        self.post("settings_set", muted=not self.settings.get("muted", False))
-        if not self.settings.get("muted"):
-            self.post("stop")
-        self.refresh(None)
+        target = not self.settings.get("muted", False)
+        resp = self.post("settings_set", muted=target)
+        if resp and resp.get("ok"):
+            self.settings["muted"] = resp.get("muted", target)
+            self.mute.state = self.settings["muted"]
+            self.set_icon("muted" if self.settings["muted"] else "on")
+            self.refresh(None)
 
     def set_mode(self, sender):
         key = next(k for k, v in MODES.items() if v == sender.title)
