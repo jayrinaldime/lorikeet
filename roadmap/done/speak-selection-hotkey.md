@@ -1,6 +1,6 @@
 # Speak Selected Text Hotkey
 
-- **Status:** Idea
+- **Status:** Done
 - **Priority:** High
 
 ## Problem / Goal
@@ -14,7 +14,7 @@ The goal is an **OS-level, system-wide hotkey** that works in **any application*
 - **Non-destructive:** Does not leave the clipboard overwritten when using the copy-and-restore approach.
 
 ## Proposal
-Reuse the global hotkey registration mechanism planned in [Global Hotkeys (Stop & Mute Toggle)](global-stop-hotkey.md) inside [`menubar.py`](../menubar.py), and send the captured text to the existing `speak` command over `~/.kokoro-tts/kokoro.sock`.
+Reuse the global hotkey registration mechanism planned in [Global Hotkeys (Stop & Mute Toggle)](global-stop-hotkey.md) inside [`menubar.py`](../../menubar.py), and send the captured text to the existing `speak` command over `~/.kokoro-tts/kokoro.sock`.
 
 How to capture the selected text on macOS:
 1. **Simulate Copy + restore clipboard (most universal, recommended):**
@@ -34,10 +34,10 @@ How to capture the selected text on macOS:
 - Can be stopped/cleared immediately with the **Stop & Clear Queue** hotkey from [Global Hotkeys (Stop & Mute Toggle)](global-stop-hotkey.md).
 
 ## Relationship to Chrome Extension
-This covers **Read Selection** across *all* macOS apps (including Chrome). If shipped first, the [Chrome Extension](chrome-extension.md) mainly adds **Read Page / Article extraction** without needing a selection shortcut for Chrome only.
+This covers **Read Selection** across *all* macOS apps (including Chrome). If shipped first, the [Chrome Extension](../chrome-extension.md) mainly adds **Read Page / Article extraction** without needing a selection shortcut for Chrome only.
 
 ## Open Questions
 - **Default shortcut:** Which key combination feels natural (e.g., `Ctrl+Opt+R` or `Ctrl+Opt+Space`)?
 - **While muted:** Should an explicit "Speak Selection" hotkey pass `force: true` (speak even when Antigravity LLM replies are muted), or respect mute?
 - **Interrupt vs. queue:** Should speaking selected text interrupt whatever is currently playing, or append to the queue?
-- **Permission UX:** How should [`menubar.py`](../menubar.py) notify the user if macOS Accessibility permission isn't granted yet?
+- **Permission UX:** How should [`menubar.py`](../../menubar.py) notify the user if macOS Accessibility permission isn't granted yet?

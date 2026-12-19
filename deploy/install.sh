@@ -9,7 +9,7 @@ DOMAIN="gui/$(id -u)"
 
 echo "==> Runtime -> $RT"
 mkdir -p "$RT" "$HOME/.local/bin" "$HOME/Library/Logs" "$HOME/Library/LaunchAgents"
-cp "$SRC/server.py" "$SRC/kokoro_client.py" "$SRC/speak_hook.py" "$SRC/menubar.py" "$SRC/pyproject.toml" "$SRC/uv.lock" "$RT/"
+cp "$SRC/server.py" "$SRC/kokoro_client.py" "$SRC/speak_hook.py" "$SRC/hotkeys.py" "$SRC/hotkey_recorder.py" "$SRC/selection.py" "$SRC/menubar.py" "$SRC/pyproject.toml" "$SRC/uv.lock" "$RT/"
 cp "$SRC/deploy/kokoro" "$RT/kokoro" && chmod +x "$RT/kokoro"
 ln -sf "$RT/kokoro" "$HOME/.local/bin/kokoro"
 (cd "$RT" && uv sync --python 3.12)
@@ -35,5 +35,11 @@ echo "==> Antigravity plugin -> $PLUGIN"
 mkdir -p "$PLUGIN"
 cp -R "$SRC/deploy/plugin/." "$PLUGIN/"
 sed -i '' "s|__HOME__|$HOME|g" "$PLUGIN/hooks.json"
+
+echo "==> macOS Quick Action Service -> $HOME/Library/Services/Speak with Kokoro.workflow"
+mkdir -p "$HOME/Library/Services"
+rm -rf "$HOME/Library/Services/Speak with Kokoro.workflow"
+cp -R "$SRC/deploy/services/Speak with Kokoro.workflow" "$HOME/Library/Services/"
+/System/Library/CoreServices/pbs -update 2>/dev/null || true
 
 echo "Done. Try: kokoro status   (model takes ~10s to load)"

@@ -1,6 +1,6 @@
 # Epics & Stories
 
-Structured implementation breakdown for all 16 items in [`roadmap/PRIORITY.md`](../roadmap/PRIORITY.md). Each epic subfolder contains:
+Structured implementation breakdown for all 17 items in [`roadmap/PRIORITY.md`](../roadmap/PRIORITY.md). Each epic subfolder contains:
 - `EPIC.md` — Goal, technical design, dependencies, testing plan, and story index.
 - `stories/` — Individual sub-task stories with acceptance criteria and tests.
 
@@ -9,8 +9,8 @@ Structured implementation breakdown for all 16 items in [`roadmap/PRIORITY.md`](
 | # | Epic | Priority | Size | Dependencies | Status |
 |---|---|---|---|---|---|
 | 01 | [Mute Stops Immediately & Rejects Requests](done/01-mute-stops-immediately/EPIC.md) | High | Small | None | Done |
-| 02 | [Global Hotkeys (Stop & Mute Toggle)](02-global-hotkeys/EPIC.md) | High | Small–Medium | 01 | Planned |
-| 03 | [Speak Selected Text Hotkey](03-speak-selected-text-hotkey/EPIC.md) | High | Small–Medium | 02 | Planned |
+| 02 | [Global Hotkeys (Stop & Mute Toggle)](done/02-global-hotkeys/EPIC.md) | High | Small–Medium | 01 | Done |
+| 03 | [Speak Selected Text Hotkey](done/03-speak-selected-text-hotkey/EPIC.md) | High | Small–Medium | 02 | Done |
 | 04 | [Custom Pronunciation Dictionary](04-pronunciation-dictionary/EPIC.md) | High | Small–Medium | None | Planned |
 
 ## Phase 2 — Playback Features, Filtering & Safety Net
@@ -18,11 +18,12 @@ Structured implementation breakdown for all 16 items in [`roadmap/PRIORITY.md`](
 | # | Epic | Priority | Size | Dependencies |
 |---|---|---|---|---|
 | 05 | [Hook & Queue Improvements](05-hook-and-queue-improvements/EPIC.md) | Medium | Small | 01 |
-| 06 | [Speak Clipboard Hotkey](06-speak-clipboard-hotkey/EPIC.md) | Medium | Small | 02 |
+| 06 | [Speak Clipboard Hotkey](done/06-speak-clipboard-hotkey/EPIC.md) | Medium | Small | 02 | Done |
 | 07 | [True Pause / Resume](07-true-pause-resume/EPIC.md) | Medium | Small–Medium | None |
 | 08 | [Rewind / Re-read Recent Speech](08-rewind-replay/EPIC.md) | Medium | Medium | None |
 | 09 | [Smarter Whole-Reply Filtering](09-smart-whole-reply-filtering/EPIC.md) | Medium | Small | 04 (clean ordering in `clean_text`) |
 | 10 | [Tests & Hardening](10-tests-and-hardening/EPIC.md) | Medium | Medium | Start `pytest` setup alongside Phase 1 |
+| 17 | [Menu Bar Hotkey Recorder UI](done/17-hotkey-recorder-ui/EPIC.md) | Medium | Small | 02 | Done |
 
 ## Phase 3 — Quality-of-Life Extras, New Surfaces & Distribution
 

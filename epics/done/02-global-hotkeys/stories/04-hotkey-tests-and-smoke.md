@@ -8,8 +8,8 @@ As a developer, I want automated tests for shortcut parsing/config and a repeata
 - Verify parser edge cases, duplicate modifiers, unknown keys, and config fallback behavior.
 
 ## Acceptance Criteria
-- [ ] `uv run pytest tests/test_hotkeys.py` passes.
-- [ ] Manual checklist passed in Finder, Chrome/browser, and Antigravity.
+- [x] `uv run pytest tests/test_hotkeys.py` passes.
+- [x] Manual checklist passed in Finder, Chrome/browser, and Antigravity.
 
 ## Tests
 - `uv run pytest tests/test_hotkeys.py`.

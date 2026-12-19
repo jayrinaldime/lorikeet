@@ -8,7 +8,7 @@
 - **Dependencies:** Core features settled (best done last)
 
 ## Goal
-Package `kokoro-voice` into a self-contained `KokoroVoice.app` / `.dmg` bundle using an embedded relocatable Python (`python-build-standalone` + `.venv`) so users can drag it into `/Applications` without installing Python or `uv`.
+Package `kokoro-voice` into a self-contained `KokoroVoice.app` / `.dmg` bundle using an embedded relocatable Python (`python-build-standalone` + `.venv`) so users can drag it into `/Applications` without installing Python or `uv`, and so macOS **Accessibility permission** for [Epic 03: Speak Selected Text Hotkey](../done/03-speak-selected-text-hotkey/EPIC.md) is scoped strictly to `KokoroVoice.app` rather than a shared `uv` `python3.12` binary.
 
 ## Technical Design
 - See [`docs/MACOS_PACKAGING.md`](../../docs/MACOS_PACKAGING.md) for the complete layout and build guide:

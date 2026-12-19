@@ -1,16 +1,16 @@
 # Epic 03: Speak Selected Text Hotkey (OS-Level)
 
-- **Status:** Planned
+- **Status:** Done
 - **Priority:** High
 - **Phase:** 1
-- **Roadmap:** [`roadmap/speak-selection-hotkey.md`](../../roadmap/speak-selection-hotkey.md)
+- **Roadmap:** [`roadmap/done/speak-selection-hotkey.md`](../../../roadmap/done/speak-selection-hotkey.md)
 - **Dependencies:** [Epic 02: Global Hotkeys](../02-global-hotkeys/EPIC.md)
 
 ## Goal
 Provide an **OS-level, background-only hotkey** that captures whatever text is currently highlighted in **any macOS application** (browser, PDF, editor, Notes, terminal, Slack, etc.) and immediately sends it to Kokoro TTS without stealing focus or overwriting the user's clipboard.
 
 ## Technical Design
-- Reuse `HotkeyManager` from Epic 02 inside [`menubar.py`](../../menubar.py) (default shortcut e.g. `ctrl+opt+r`, configurable in `~/.kokoro-tts/menubar.json`).
+- Reuse `HotkeyManager` from Epic 02 inside [`menubar.py`](../../../menubar.py) (default shortcut e.g. `ctrl+opt+r`, configurable in `~/.kokoro-tts/menubar.json`).
 - Create a small capture helper (e.g., `selection.py`):
   1. Snapshot current pasteboard (`NSPasteboard.generalPasteboard()` — save string/changeCount, ideally preserving pasteboard items if non-text).
   2. Post a synthetic `Cmd+C` (`CGEventCreateKeyboardEvent` with `kCGEventFlagMaskCommand`) to the frontmost app.
@@ -20,9 +20,9 @@ Provide an **OS-level, background-only hotkey** that captures whatever text is c
 - Send non-empty text to `kokoro_client.call("speak", text=text, ...)` over `~/.kokoro-tts/kokoro.sock`.
 - **Accessibility permission check:** Check `AXIsProcessTrusted()` before posting `CGEvent`; if not trusted, log a clear message and show a one-time non-intrusive macOS notification / menu bar status note explaining how to enable Accessibility permission for the menu bar app.
 
-## Open Decisions (Confirm Before Coding)
-- Whether speaking highlighted text passes `force: true` (works even while LLM replies are muted).
-- Whether it interrupts current playback or appends to the queue.
+## Decisions Confirmed
+- Passes `force: true` so speaking highlighted text works even while LLM replies are muted.
+- Interrupt vs. queue is a configurable setting (`selection_interrupt` in `~/.kokoro-tts/menubar.json`, toggled via **Interrupt playback for selection** in the menu bar; defaults to `true`).
 
 ## Stories
 | Story | Title | Files |

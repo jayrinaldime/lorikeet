@@ -1,16 +1,16 @@
 # Epic 06: Speak Clipboard Hotkey
 
-- **Status:** Idea
+- **Status:** Done
 - **Priority:** Medium
 - **Phase:** 2
-- **Roadmap:** [`roadmap/speak-clipboard-hotkey.md`](../../roadmap/speak-clipboard-hotkey.md)
+- **Roadmap:** [`roadmap/done/speak-clipboard-hotkey.md`](../../../roadmap/done/speak-clipboard-hotkey.md)
 - **Dependencies:** [Epic 02: Global Hotkeys](../02-global-hotkeys/EPIC.md)
 
 ## Goal
 Provide a **zero-permission** sibling hotkey (no `Cmd+C` simulation, no Accessibility permission required) that speaks whatever plain text is currently on your clipboard, plus a CLI option `kokoro say --clipboard`.
 
 ## Technical Design
-- Reuse `HotkeyManager` from Epic 02 inside [`menubar.py`](../../menubar.py) (default shortcut e.g. `ctrl+opt+v`, configurable in `menubar.json`).
+- Reuse `HotkeyManager` from Epic 02 inside [`menubar.py`](../../../menubar.py) (default shortcut e.g. `ctrl+opt+v`, configurable in `menubar.json`).
 - Read plain text from `NSPasteboard.generalPasteboard().stringForType_(NSPasteboardTypeString)` (or `pbpaste` in CLI).
 - If empty or non-text (image/file), do nothing silently.
 - Send text to `kokoro_client.call("speak", text=text, ...)` over the Unix socket.

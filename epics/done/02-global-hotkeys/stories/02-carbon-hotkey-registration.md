@@ -10,10 +10,10 @@ As a user, I want my TTS shortcuts to work from every application without granti
 - Keep it reusable so Epics 03, 06, and 11 can register additional shortcuts later with one line.
 
 ## Acceptance Criteria
-- [ ] Registers hotkeys globally and invokes callbacks regardless of focused application.
-- [ ] Does not require macOS Accessibility permission.
-- [ ] Handles registration failure (e.g., combo already taken by another app) by logging a warning and continuing safely.
-- [ ] `unregister_all()` cleans up cleanly on app exit.
+- [x] Registers hotkeys globally and invokes callbacks regardless of focused application.
+- [x] Does not require macOS Accessibility permission.
+- [x] Handles registration failure (e.g., combo already taken by another app) by logging a warning and continuing safely.
+- [x] `unregister_all()` cleans up cleanly on app exit.
 
 ## Tests
 - Manual check across multiple apps (Carbon registration requires an active macOS event loop).

@@ -10,9 +10,9 @@ As a developer, I want a clean parser and config schema for shortcut strings so 
 - Load from `~/.kokoro-tts/menubar.json` with sensible defaults (`stop`: `ctrl+opt+s`, `mute`: `ctrl+opt+m`).
 
 ## Acceptance Criteria
-- [ ] Valid shortcut strings parse to the expected macOS virtual keycode and Carbon modifier mask.
-- [ ] Invalid strings raise `ValueError` or return `None` with a clear error message.
-- [ ] Missing `hotkeys` key in `menubar.json` falls back to defaults without breaking existing `icon` preference.
+- [x] Valid shortcut strings parse to the expected macOS virtual keycode and Carbon modifier mask.
+- [x] Invalid strings raise `ValueError` or return `None` with a clear error message.
+- [x] Missing `hotkeys` key in `menubar.json` falls back to defaults without breaking existing `icon` preference.
 
 ## Tests
 - Pure unit tests in `tests/test_hotkeys.py`.

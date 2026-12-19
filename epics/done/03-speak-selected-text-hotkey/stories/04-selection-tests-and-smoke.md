@@ -8,7 +8,7 @@ As a developer, I want unit tests for the selection helper and a manual checklis
 - Cover successful capture + restore, unchanged clipboard, timeout, non-text previous clipboard, and missing Accessibility permission.
 
 ## Acceptance Criteria
-- [ ] `uv run pytest tests/test_selection.py` passes.
+- [x] `uv run pytest tests/test_selection.py` passes.
 - [ ] Manual check passes in Chrome, Preview (PDF), editor, and Notes.
 
 ## Tests

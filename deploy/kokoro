@@ -22,14 +22,53 @@ case "$1" in
             kc settings_set "{\"voice\":\"$2\"}" ;;
   speed)    [[ "$2" =~ ^[0-9]+(\.[0-9]+)?$ ]] || { echo "usage: kokoro speed <0.5-2.5>"; exit 1; }
             kc settings_set "{\"speed\":$2}" ;;
-  say)      shift; kc say "$@" ;;
+  say)      shift
+            if [ "$1" = "--clipboard" ] || [ "$1" = "-c" ]; then
+              pbpaste | "$RT/.venv/bin/python" -c '
+import json, sys
+from pathlib import Path
+sys.path.insert(0, "'"$RT"'")
+from kokoro_client import call
+text = sys.stdin.read()
+if not text.strip():
+    sys.exit(0)
+try:
+    prefs = json.loads((Path.home() / ".kokoro-tts" / "menubar.json").read_text())
+    interrupt = bool(prefs.get("selection_interrupt", True))
+except (OSError, json.JSONDecodeError):
+    interrupt = True
+if interrupt:
+    call("stop")
+print(json.dumps(call("speak", text=text, force=True)))
+'
+            elif [ "$1" = "--stdin" ]; then
+              "$RT/.venv/bin/python" -c '
+import json, sys
+from pathlib import Path
+sys.path.insert(0, "'"$RT"'")
+from kokoro_client import call
+text = sys.stdin.read()
+if not text.strip():
+    sys.exit(0)
+try:
+    prefs = json.loads((Path.home() / ".kokoro-tts" / "menubar.json").read_text())
+    interrupt = bool(prefs.get("selection_interrupt", True))
+except (OSError, json.JSONDecodeError):
+    interrupt = True
+if interrupt:
+    call("stop")
+print(json.dumps(call("speak", text=text, force=True)))
+'
+            else
+              kc say "$@"
+            fi ;;
   skip|silence) kc stop ;;
   *) cat <<EOF
 usage: kokoro <command>
   start | stop | restart | status | logs [n]
   mute | unmute | skip (stop audio + clear queue)
   mode summary|full | voice <name> | speed <0.5-2.5>
-  say <text>
+  say <text> | say --clipboard | say --stdin
 EOF
   ;;
 esac

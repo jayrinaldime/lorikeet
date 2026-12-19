@@ -25,11 +25,8 @@ Anything still to decide.
 See [PRIORITY.md](PRIORITY.md) for the phased implementation order.
 
 ### Controls & Playback
-- [Global Hotkeys (Stop & Mute Toggle)](global-stop-hotkey.md) — System-wide keyboard shortcuts to stop/clear the queue and toggle mute/unmute from any app.
 - [True Pause / Resume](pause-resume.md) — Freeze playback mid-queue and pick up right where you left off without wiping the queue.
 - [Rewind / Re-read Recent Speech](rewind-replay.md) — Replay what was just said with configurable rewind behavior (last reply, chunk, time offset, or history list).
-- [Speak Selected Text Hotkey](speak-selection-hotkey.md) — OS-level hotkey to read any highlighted text aloud in any macOS app while running in the background.
-- [Speak Clipboard Hotkey](speak-clipboard-hotkey.md) — Zero-permission hotkey to speak whatever plain text is already on your clipboard.
 - [Speed Up / Slow Down Hotkeys](speed-control-hotkeys.md) — Adjust playback speed on the fly with global shortcuts.
 
 ### Speech Quality & Context

@@ -10,10 +10,10 @@ As a user, I want highlighted text captured from any app without losing whatever
 - Handle empty/unchanged `changeCount` and non-text clipboard items safely.
 
 ## Acceptance Criteria
-- [ ] Captures newly copied plain text when `changeCount` increments within timeout.
-- [ ] Restores the previous clipboard contents right after reading the selection.
-- [ ] Returns `""` silently when nothing is selected (`changeCount` unchanged).
-- [ ] Restores previous clipboard even if an exception occurs while reading.
+- [x] Captures newly copied plain text when `changeCount` increments within timeout.
+- [x] Restores the previous clipboard contents right after reading the selection.
+- [x] Returns `""` silently when nothing is selected (`changeCount` unchanged).
+- [x] Restores previous clipboard even if an exception occurs while reading.
 
 ## Tests
 - Unit tests with fake pasteboard and fake `send_copy` function in `tests/test_selection.py`.

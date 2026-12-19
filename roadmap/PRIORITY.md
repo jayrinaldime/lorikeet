@@ -9,11 +9,11 @@ Ordered by **priority**, **daily impact**, **effort**, and **dependencies**. Che
    - Exit early in `speak_hook.py` when `muted` is `true` so transcripts aren't parsed or sent over the socket.
    - Prerequisite for the mute hotkey to feel right immediately.
 
-2. [ ] **[Global Hotkeys (Stop & Mute Toggle)](global-stop-hotkey.md)** (`High`, small–medium)
+2. [x] **[Global Hotkeys (Stop & Mute Toggle)](done/global-stop-hotkey.md)** (`High`, small–medium)
    - System-wide shortcuts (works in every app) for **Stop & Clear Queue** and **Mute / Unmute Toggle**.
    - Prefer Carbon `RegisterEventHotKey` inside `menubar.py` so no Accessibility permissions or extra processes are needed.
 
-3. [ ] **[Speak Selected Text Hotkey](speak-selection-hotkey.md)** (`High`, small–medium)
+3. [x] **[Speak Selected Text Hotkey](done/speak-selection-hotkey.md)** (`High`, small–medium)
    - OS-level hotkey to grab highlighted text in any app (while Kokoro runs in the background) and send it to `speak` over the Unix socket.
    - Reuses the global hotkey infrastructure from #2 and covers "read selection" across all apps (not just Chrome).
 
@@ -28,7 +28,7 @@ Ordered by **priority**, **daily impact**, **effort**, and **dependencies**. Che
    - Backlog-only `skip` (keep current sentence playing, drop queued chunks).
    - Optional queue depth badge in `menubar.py` and doc sync.
 
-6. [ ] **[Speak Clipboard Hotkey](speak-clipboard-hotkey.md)** (`Medium`, small)
+6. [x] **[Speak Clipboard Hotkey](done/speak-clipboard-hotkey.md)** (`Medium`, small)
    - Zero-permission sibling shortcut to read whatever plain text is already on the clipboard.
 
 7. [ ] **[True Pause / Resume](pause-resume.md)** (`Medium`, small–medium)
@@ -44,6 +44,9 @@ Ordered by **priority**, **daily impact**, **effort**, and **dependencies**. Che
 10. [ ] **[Tests & Hardening](tests-and-hardening.md)** (`Medium`, medium) *(start `pytest` foundation alongside Phase 1)*
     - 3-layer strategy: fast unit tests, mocked engine/socket tests (`tmp_path/kokoro.sock`), and short manual smoke checklists per epic.
     - Reboot test and 24 h soak test; optional `sounddevice` playback and idle model unload.
+
+17. [x] **[Menu Bar Hotkey Recorder UI](done/hotkey-recorder-ui.md)** (`Medium`, small)
+    - **Hotkeys** submenu in `menubar.py`: click an action (`Stop speaking`, `Mute`, etc.) and press the desired shortcut to rebind live via an AppKit local key monitor (no typing, no restart, no Accessibility permissions).
 
 ## Phase 3 — Quality-of-Life Extras, New Surfaces & Distribution
 
@@ -65,5 +68,6 @@ Ordered by **priority**, **daily impact**, **effort**, and **dependencies**. Che
 
 16. [ ] **[macOS Drag-and-Drop `.app` / `.dmg` Packaging](macos-packaging.md)** (`Low`, large)
     - Self-contained `KokoroVoice.app` bundle with embedded `python-build-standalone` and `.venv`.
+    - Also scopes macOS Accessibility permission strictly to `KokoroVoice.app` (instead of a shared `uv` `python3.12` binary), unlocking safe use of the **Speak Selected Text** hotkey (Epic 03).
     - Full guide in [`docs/MACOS_PACKAGING.md`](../docs/MACOS_PACKAGING.md).
     - Best done last once the core feature set settles.

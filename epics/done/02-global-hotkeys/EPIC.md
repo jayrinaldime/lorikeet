@@ -1,9 +1,9 @@
 # Epic 02: Global Hotkeys (Stop & Mute Toggle)
 
-- **Status:** Planned
+- **Status:** Done
 - **Priority:** High
 - **Phase:** 1
-- **Roadmap:** [`roadmap/global-stop-hotkey.md`](../../roadmap/global-stop-hotkey.md)
+- **Roadmap:** [`roadmap/done/global-stop-hotkey.md`](../../../roadmap/done/global-stop-hotkey.md)
 - **Dependencies:** [Epic 01: Mute Stops Immediately](../01-mute-stops-immediately/EPIC.md)
 
 ## Goal
@@ -14,7 +14,7 @@ Provide **system-wide keyboard shortcuts** that work in **every macOS applicatio
 ## Technical Design
 - Add a small reusable hotkey helper module (e.g., `hotkeys.py`) using macOS Carbon `RegisterEventHotKey` via `ctypes` (or PyObjC if already installed).
   - Why Carbon `RegisterEventHotKey`: works globally across all apps **without requiring macOS Accessibility permissions**, zero extra background processes, and zero focus stealing.
-- Integrate into [`menubar.py`](../../menubar.py) so hotkeys run inside the existing `com.user.kokoro-menubar` app lifecycle (and clean up on quit).
+- Integrate into [`menubar.py`](../../../menubar.py) so hotkeys run inside the existing `com.user.kokoro-menubar` app lifecycle (and clean up on quit).
 - Persist hotkey definitions in `~/.kokoro-tts/menubar.json` (e.g. `hotkeys: {"stop": "ctrl+opt+s", "mute": "ctrl+opt+m"}`) with safe defaults and a parser that supports `cmd`, `ctrl`, `opt`/`alt`, `shift` + key name.
 - Dispatch hotkey callbacks on a background thread (or safely back to the menu bar main thread) to call `kokoro_client.call("stop")` or toggle `settings_set {"muted": ...}` so the Cocoa event loop never blocks.
 - Display the active shortcut hints next to **Stop speaking** and **Mute** in the menu bar.
