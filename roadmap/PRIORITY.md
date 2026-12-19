@@ -1,8 +1,8 @@
 # Feature Priority Queue
 
-Ordered by **daily impact**, **effort**, and **dependencies**. Check items off as they ship.
+Ordered by **priority**, **daily impact**, **effort**, and **dependencies**. Check items off as they ship.
 
-## Phase 1 — Quick Daily-Use Wins
+## Phase 1 — High-Priority Daily-Use Wins
 
 1. [ ] **[Mute Stops Immediately & Rejects Requests](pause-incoming-tts.md)** (`High`, small)
    - Call `clear_all()` when `muted` is set to `true` in `server.py`.
@@ -13,37 +13,36 @@ Ordered by **daily impact**, **effort**, and **dependencies**. Check items off a
    - System-wide shortcuts (works in every app) for **Stop & Clear Queue** and **Mute / Unmute Toggle**.
    - Prefer Carbon `RegisterEventHotKey` inside `menubar.py` so no Accessibility permissions or extra processes are needed.
 
-3. [ ] **[Hook & Queue Improvements](hook-and-queue-improvements.md)** (`Medium`, small)
+3. [ ] **[Speak Selected Text Hotkey](speak-selection-hotkey.md)** (`High`, small–medium)
+   - OS-level hotkey to grab highlighted text in any app (while Kokoro runs in the background) and send it to `speak` over the Unix socket.
+   - Reuses the global hotkey infrastructure from #2 and covers "read selection" across all apps (not just Chrome).
+
+4. [ ] **[Custom Pronunciation Dictionary](pronunciation-dictionary.md)** (`High`, small–medium) *(spec ready)*
+   - Shared `~/.kokoro-tts/pronunciations.yaml` for `server.py`, `epub2audio.py`, and `pdf2audio.py` with per-word enable/disable and per-book YAML overrides.
+   - Plain whole-word matching for YAML entries (`kubectl` → `cube c t l`), plus built-in toggleable rules: Roman numeral headings, Figure/Table/Equation refs, version numbers, units & ranges, commit hashes/UUIDs, and opt-in citations/footnotes *(off by default)*.
+
+## Phase 2 — Playback Features, Filtering & Safety Net
+
+5. [ ] **[Hook & Queue Improvements](hook-and-queue-improvements.md)** (`Medium`, small)
    - Skip subagent turns and de-duplicate identical replies in `speak_hook.py`.
    - Backlog-only `skip` (keep current sentence playing, drop queued chunks).
    - Optional queue depth badge in `menubar.py` and doc sync.
 
-## Phase 2 — Playback Features & Safety Net
-
-4. [ ] **[Speak Selected Text Hotkey](speak-selection-hotkey.md)** (`High`, small–medium)
-   - OS-level hotkey to grab highlighted text in any app and send it to `speak` over the Unix socket.
-   - Reuses the global hotkey infrastructure from #2 and covers "read selection" across all apps (not just Chrome).
-
-5. [ ] **[Speak Clipboard Hotkey](speak-clipboard-hotkey.md)** (`Medium`, small)
+6. [ ] **[Speak Clipboard Hotkey](speak-clipboard-hotkey.md)** (`Medium`, small)
    - Zero-permission sibling shortcut to read whatever plain text is already on the clipboard.
 
-6. [ ] **[True Pause / Resume](pause-resume.md)** (`Medium`, small–medium)
+7. [ ] **[True Pause / Resume](pause-resume.md)** (`Medium`, small–medium)
    - Freeze current playback and resume without wiping the queue (`SIGSTOP`/`SIGCONT` or native audio pause).
 
-7. [ ] **[Rewind / Re-read Recent Speech](rewind-replay.md)** (`Medium`, medium)
+8. [ ] **[Rewind / Re-read Recent Speech](rewind-replay.md)** (`Medium`, medium)
    - Retain a bounded history of recent spoken replies/chunks so you can replay what you missed.
    - Requires choosing the preferred rewind mode first (last reply, chunk, N seconds, or history list).
-
-8. [ ] **[Custom Pronunciation Dictionary](pronunciation-dictionary.md)** (`High`, small)
-   - Apply user-defined whole-word replacements from `~/.kokoro-tts/pronunciations.yaml` inside `clean_text()` (shared with `epub2audio.py` and `pdf2audio.py`, with per-word enable/disable and per-book YAML overrides).
-   - Confirmed real issue: `kubectl` currently phonemizes to `kjˈubɛktᵊl` ("cube-eck-tul").
 
 9. [ ] **[Smarter Whole-Reply Filtering](smart-whole-reply-filtering.md)** (`Medium`, small)
    - Collapse noisy code blocks, stack traces, JSON blobs, long paths, and URLs in whole-reply mode.
 
-10. [ ] **[Tests & Hardening](tests-and-hardening.md)** (`Medium`, medium)
-    - Unit tests (`clean_text`, `split_chunks`, `pick_text`, settings load/save, socket `dispatch`).
-    - Engine tests (ordering, cap ≤ 5, `stop`/mute clearing everything).
+10. [ ] **[Tests & Hardening](tests-and-hardening.md)** (`Medium`, medium) *(start `pytest` foundation alongside Phase 1)*
+    - 3-layer strategy: fast unit tests, mocked engine/socket tests (`tmp_path/kokoro.sock`), and short manual smoke checklists per epic.
     - Reboot test and 24 h soak test; optional `sounddevice` playback and idle model unload.
 
 ## Phase 3 — Quality-of-Life Extras, New Surfaces & Distribution
