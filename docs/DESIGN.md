@@ -30,15 +30,21 @@ flowchart LR
 
 | Component | File | Role |
 |---|---|---|
-| Service | `server.py` | Model, FIFO queue engine, pause/resume (`SIGSTOP`/`SIGCONT`), bounded history/replay, per-source voice resolution, runtime auto-mute, Unix-socket server. |
-| Client | `kokoro_client.py` | Standard-library client shared by hook, menu bar, and CLI; also a small command-line tool. |
-| Hook | `speak_hook.py` | On `Stop`: exits early if muted/subagent/duplicate, reads final reply (falling back to `transcript_full.jsonl` when truncated), sends it with `source="reply"`. |
-| Menu bar app | `menubar.py` | `rumps` app; status + queue depth badge, mute, auto-mute submenu, mode, speed (`±0.25×` nudge), voice, icon picker, hotkeys submenu, clipboard, pause/resume, skip queued, stop, replay/recent replies, restart. Polls every 3 s. |
-| Global hotkeys | `hotkeys.py` | Carbon `RegisterEventHotKey` manager (no Accessibility needed). Persists bindings in `~/.kokoro-tts/menubar.json`. |
-| Hotkey recorder | `hotkey_recorder.py` | AppKit local key-monitor UI for live shortcut rebinding (no typing, no restart). |
-| Selection / clipboard | `selection.py` | `NSPasteboard` clipboard reader and Accessibility-guarded selection capture (hotkey disabled in menu bar until `KokoroVoice.app` packaging in Epic 16). |
-| Context auto-mute | `context_mute.py` | `EffectiveMuteState`, `ScreenLockWatcher` (`NSDistributedNotificationCenter`), CoreAudio `is_mic_active()`, best-effort `is_focus_active()` (Focus/DND), `PollingWatcher`, and pref helpers. |
-| Pronunciations | `pronunciations.py` | Shared `~/.kokoro-tts/pronunciations.yaml` loader, whole-word matcher, and toggleable built-in rules (shared with `epub2audio.py` and `pdf2audio.py`). |
+| Service controller | `controllers/server.py` | Model, FIFO queue engine, pause/resume (`SIGSTOP`/`SIGCONT`), bounded history/replay, per-source voice resolution, runtime auto-mute, Unix-socket & HTTP servers. |
+| Client | `controllers/kokoro_client.py` | Standard-library client shared by hook, menu bar, and CLI; also a small command-line tool. |
+| Hook | `controllers/speak_hook.py` | On `Stop`: exits early if muted/subagent/duplicate, reads final reply (falling back to `transcript_full.jsonl` when truncated), sends it with `source="reply"`. |
+| Menu bar controller | `controllers/menubar.py` | `rumps` app; status + queue depth badge, mute, pause/resume, skip queued, stop, replay/recent replies, clipboard, Settings window wiring, restart. Polls every 3 s. |
+| Global hotkeys | `controllers/hotkeys.py` | Carbon `RegisterEventHotKey` manager (no Accessibility needed). Persists bindings in `~/.kokoro-tts/menubar.json`. |
+| Selection / clipboard | `controllers/selection.py` | `NSPasteboard` clipboard reader and Accessibility-guarded selection capture (hotkey disabled in menu bar until `KokoroVoice.app` packaging in Epic 16). |
+| Context auto-mute | `controllers/context_mute.py` | `EffectiveMuteState`, `ScreenLockWatcher` (`NSDistributedNotificationCenter`), CoreAudio `is_mic_active()`, best-effort `is_focus_active()` (Focus/DND), `PollingWatcher`, and pref helpers. |
+| Settings view | `views/settings_window.py` | Tabbed AppKit Settings window (General, Hotkeys, Auto-mute, Pronunciations with live preview box, Play button, and Edit menu for ⌘C/⌘V/⌘X/⌘A/⌘Z). |
+| Hotkey recorder view | `views/hotkey_recorder.py` | AppKit local key-monitor UI for live shortcut rebinding (no typing, no restart). |
+| Menu icon view | `views/menu_icon.py` | SF Symbol status-item icon rendering (`symbol`, `render`, `ICON_CHOICES`). |
+| Settings model | `models/settings.py` | `settings.json` persistence, voice catalog, speed clamping, and `resolve_voice()`. |
+| Prefs model | `models/prefs.py` | `menubar.json` persistence for icon and `selection_interrupt`. |
+| Text processing model | `models/text_processing.py` | `clean_text()`, `split_chunks()`, `pick_text()`, and `format_preview()`. |
+| Pronunciations model | `models/pronunciations/` | `loader.py` (YAML parsing, mtime cache, merge), `writer.py` (comment-preserving CRUD), and `rules/` (`roman_headings`, `references`, `version_numbers`, `units_and_ranges`, `commit_hashes`, `citations`; `references` runs before `roman_headings`, dictionary matching is case-insensitive). |
+| Top-level shims | `server.py`, `menubar.py`, `speak_hook.py` | Thin `sys.modules` / `__main__` shims keeping launchd plist and Antigravity hook entrypoints compatible. |
 | CLI | `deploy/kokoro` | Wraps `launchctl`, `kokoro_client.py`, clipboard/stdin speaking, history/replay, and pronunciation editing. |
 | Quick Action | `deploy/services/Speak with Kokoro.workflow` | Zero-permission macOS Services menu item for selected text. |
 | Plugin | `deploy/plugin/` | `plugin.json`, `hooks.json` (Stop hook), `rules/AGENTS.md` (asks the agent for a `<speak>` summary). |
@@ -47,7 +53,7 @@ flowchart LR
 
 ## 3. Deployment Layout
 
-Repo (source) → `install.sh` → `~/.local/share/kokoro-tts/` (copies of `server.py`, `kokoro_client.py`, `speak_hook.py`, `hotkeys.py`, `hotkey_recorder.py`, `selection.py`, `context_mute.py`, `menubar.py`, `pronunciations.py`, `pyproject.toml`, `uv.lock`, `kokoro`, and a `uv`-managed Python 3.12 venv). The plugin's `hooks.json` is generated with absolute paths into this runtime. Per-user LaunchAgents run in the GUI session so `afplay`, Carbon hotkeys, and the menu bar work properly.
+Repo (source) → `install.sh` → `~/.local/share/kokoro-tts/` (copies the entire `src/kokoro_voice/` package including `models/`, `views/`, `controllers/`, and top-level shims, plus `pyproject.toml`, `uv.lock`, `kokoro`, and a `uv`-managed Python 3.12 venv). The plugin's `hooks.json` is generated with absolute paths into this runtime. Per-user LaunchAgents run in the GUI session so `afplay`, Carbon hotkeys, and the menu bar work properly.
 
 Dependencies: `kokoro`, `soundfile`, `numpy`, `rumps`, `pyyaml`, and the spaCy model `en-core-web-sm` as a direct wheel. All voices are pre-downloaded at install time.
 

@@ -7,7 +7,8 @@ import epub2audio
 import pdf2audio
 import pytest
 
-from kokoro_voice import pronunciations, server
+from kokoro_voice import server
+from kokoro_voice.models import pronunciations
 
 
 @pytest.fixture(autouse=True)

@@ -7,7 +7,8 @@ import time
 
 import pytest
 
-from kokoro_voice import kokoro_client, server
+from kokoro_voice import server
+from kokoro_voice.controllers import kokoro_client
 
 
 class FakePlayer:

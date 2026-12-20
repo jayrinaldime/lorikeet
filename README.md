@@ -160,15 +160,21 @@ Details in [docs/DESIGN.md](docs/DESIGN.md). Requirements in [docs/PRD.md](docs/
 
 | Path | Purpose |
 |---|---|
-| `src/kokoro_voice/server.py` | Service: model, FIFO queue engine, pause/resume, history/replay, per-source voices, runtime auto-mute, Unix-socket & loopback HTTP servers |
-| `src/kokoro_voice/kokoro_client.py` | Socket client shared by hook, menu bar, and CLI |
-| `src/kokoro_voice/speak_hook.py` | Antigravity `Stop` hook: skips muted/subagent/duplicate turns and sends the reply |
-| `src/kokoro_voice/menubar.py` | Menu bar app (`rumps` + SF Symbols, badge, recorder UI, auto-mute submenu) |
-| `src/kokoro_voice/hotkeys.py` | Global macOS hotkey manager (Carbon `RegisterEventHotKey`) |
-| `src/kokoro_voice/hotkey_recorder.py` | AppKit local key-monitor UI for live shortcut rebinding |
-| `src/kokoro_voice/selection.py` | Clipboard reader & Accessibility-guarded selection capture |
-| `src/kokoro_voice/context_mute.py` | Effective mute state + screen lock, CoreAudio mic, and Focus/DND watchers |
-| `src/kokoro_voice/pronunciations.py` | Shared YAML pronunciation dictionary & built-in normalization rules |
+| `src/kokoro_voice/models/settings.py` | Service settings persistence (`settings.json`), voice catalog, speed clamping, and `resolve_voice()` |
+| `src/kokoro_voice/models/prefs.py` | Menu-bar UI preferences persistence (`menubar.json`) |
+| `src/kokoro_voice/models/text_processing.py` | Markdown cleaning, chunk splitting, `pick_text()`, and history previews |
+| `src/kokoro_voice/models/pronunciations/` | Pronunciations subpackage: `loader.py` (YAML parsing, mtime cache, merge), `writer.py` (comment-preserving CRUD), and `rules/` (one file per built-in rule: `roman_headings`, `references`, `version_numbers`, `units_and_ranges`, `commit_hashes`, `citations`) |
+| `src/kokoro_voice/views/settings_window.py` | Tabbed native AppKit Settings window (General, Hotkeys, Auto-mute, Pronunciations with live preview & Edit menu) |
+| `src/kokoro_voice/views/hotkey_recorder.py` | AppKit local key-monitor UI for live shortcut rebinding |
+| `src/kokoro_voice/views/menu_icon.py` | SF Symbol status-item icon rendering |
+| `src/kokoro_voice/controllers/server.py` | Service: model, FIFO queue engine, pause/resume, history/replay, per-source voices, runtime auto-mute, Unix-socket & loopback HTTP servers |
+| `src/kokoro_voice/controllers/menubar.py` | Menu bar controller (`rumps` + badge, hotkeys, auto-mute watchers, Settings wiring) |
+| `src/kokoro_voice/controllers/kokoro_client.py` | Socket client shared by hook, menu bar, and CLI |
+| `src/kokoro_voice/controllers/speak_hook.py` | Antigravity `Stop` hook: skips muted/subagent/duplicate turns and sends the reply |
+| `src/kokoro_voice/controllers/hotkeys.py` | Global macOS hotkey manager (Carbon `RegisterEventHotKey`) |
+| `src/kokoro_voice/controllers/selection.py` | Clipboard reader & Accessibility-guarded selection capture |
+| `src/kokoro_voice/controllers/context_mute.py` | Effective mute state + screen lock, CoreAudio mic, and Focus/DND watchers |
+| `src/kokoro_voice/{server,menubar,speak_hook}.py` | Thin compatibility shims for launchd and Antigravity hook entrypoints |
 | `tools/audiobooks/epub2audio.py` | CLI tool to convert an EPUB into per-chapter MP3 audiobooks |
 | `tools/audiobooks/pdf2audio.py` | CLI tool to convert a PDF into per-chapter MP3 audiobooks |
 | `tools/audiobooks/companion_pdf.py` | Companion Visuals PDF generator (figures, graphs, and tables) |

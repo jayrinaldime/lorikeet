@@ -30,7 +30,7 @@ _ROOT_SRC = Path(__file__).resolve().parents[2] / "src"
 if _ROOT_SRC.is_dir() and str(_ROOT_SRC) not in sys.path:
     sys.path.insert(0, str(_ROOT_SRC))
 try:
-    from kokoro_voice.pronunciations import (
+    from kokoro_voice.models.pronunciations import (
         apply_pronunciations,
         find_book_pronunciations,
         load_dictionary,

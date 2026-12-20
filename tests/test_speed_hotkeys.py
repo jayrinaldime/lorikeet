@@ -1,6 +1,7 @@
 import pytest
 
-from kokoro_voice import hotkeys, menubar
+from kokoro_voice import menubar
+from kokoro_voice.controllers import hotkeys
 
 
 class TestStepSpeed:

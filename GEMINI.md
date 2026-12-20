@@ -8,7 +8,8 @@ Follow this checklist whenever implementing an epic from [`epics/`](epics/README
 
 ## 2. Implement
 - Keep changes minimal and scoped to the epic's stories.
-- Reuse existing modules and conventions (`src/kokoro_voice/server.py`, `src/kokoro_voice/kokoro_client.py`, `src/kokoro_voice/speak_hook.py`, `src/kokoro_voice/menubar.py`, `deploy/kokoro`).
+- Reuse existing MVC packages and conventions (`src/kokoro_voice/models/`, `src/kokoro_voice/views/`, `src/kokoro_voice/controllers/`, `deploy/kokoro`; top-level `src/kokoro_voice/*.py` files are thin compatibility shims).
+- Put each built-in pronunciation rule in its own file under `src/kokoro_voice/models/pronunciations/rules/`.
 - `deploy/install.sh` copies the entire `src/kokoro_voice/` package directory into `~/.local/share/kokoro-tts/kokoro_voice/`.
 
 ## 3. Format & Syntax Check (Before Tests)

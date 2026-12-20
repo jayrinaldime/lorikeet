@@ -2,8 +2,9 @@
 
 from unittest.mock import MagicMock, patch
 
-from kokoro_voice import menubar, pronunciations
-from kokoro_voice.settings_window import (
+from kokoro_voice import menubar
+from kokoro_voice.models import pronunciations
+from kokoro_voice.views.settings_window import (
     flatten_voice_groups,
     format_auto_mute_status,
     format_pronunciation_entry,

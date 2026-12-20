@@ -43,8 +43,8 @@ from AppKit import (
 from Foundation import NSObject
 from PyObjCTools import AppHelper
 
+from ..controllers.hotkeys import format_hotkey
 from .hotkey_recorder import _activate_app, _ButtonTarget, _PanelDelegate
-from .hotkeys import format_hotkey
 
 log = logging.getLogger(__name__)
 
