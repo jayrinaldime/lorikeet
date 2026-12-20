@@ -63,6 +63,8 @@ def test_format_pronunciation_entry():
 def _make_stub_bar():
     bar = menubar.LorikeetBar.__new__(menubar.LorikeetBar)
     bar.selection_interrupt = True
+    bar._cjk_installing = False
+    bar._cjk_install_status = ""
     bar._active_hotkeys = {"stop": "ctrl+opt+s", "mute": "ctrl+opt+m"}
     bar.hotkey_config = {"stop": "ctrl+opt+s", "mute": "ctrl+opt+m"}
     bar.auto_mute_prefs = {"screen_lock": False, "mic": True, "focus": False}

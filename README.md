@@ -35,18 +35,11 @@ Speak text from editors, PDFs, Slack, Mail, Terminal, or anywhere else:
 ### 2. Browser (Chrome Extension)
 Read selected text or full web articles aloud directly from Chrome. The service runs a loopback-only HTTP listener on `127.0.0.1:18765` (configurable via `LORIKEET_HTTP_PORT`) secured with a Bearer token stored in `~/.lorikeet/token` (`0600`) and no permissive CORS headers.
 
-1. Open `chrome://extensions`, enable **Developer mode**, click **Load unpacked**, and select the `extension/` folder.
-2. Print your API token:
-   ```bash
-   lorikeet token
-   ```
-3. Click the **Lorikeet** extension icon, paste the token, and click **Save & check** (status turns **Connected**).
-4. Right-click any page or selection and choose **Read selection with Lorikeet** or **Read page with Lorikeet**, or use the toolbar popup. Chrome respects the global mute switch.
-
-Rotate the token at any time (invalidating the old one after restart):
-```bash
-lorikeet token --rotate
-```
+1. Open **Lorikeet Settings… → Integrations** and click **Reveal Extension Folder** (or unzip `lorikeet-extension.zip` / select the `extension/` folder from this repo).
+2. Open `chrome://extensions`, enable **Developer mode**, click **Load unpacked**, and select that folder.
+3. In **Lorikeet Settings… → Integrations**, copy your **API token**. (You can also rotate it right there anytime.)
+4. Click the **Lorikeet** extension icon in Chrome, paste the token, and click **Save & check** (status turns **Connected**).
+5. Right-click any page or selection and choose **Read selection with Lorikeet** or **Read page with Lorikeet**, or use the toolbar popup. Chrome respects the global mute switch.
 
 See [docs/CHROME_EXTENSION_INSTALL.md](docs/CHROME_EXTENSION_INSTALL.md) for the full Chrome setup and troubleshooting guide.
 
@@ -74,6 +67,15 @@ Convert books and documents into per-chapter MP3 audiobooks with optional compan
 
 ## Install
 
+### Option 1: macOS App (`Lorikeet.dmg`) — Recommended
+**No `uv`, no Python, and no terminal required.** Everything is bundled inside `Lorikeet.app` (model weights download automatically on first launch into `~/Library/Application Support/Lorikeet/hf_cache`, ~400 MB).
+
+1. Download **`Lorikeet.dmg`** from [GitHub Releases](https://github.com/jayrinaldime/lorikeet/releases) (or build it yourself with `deploy/build_app.sh`).
+2. Open `Lorikeet.dmg` and drag **Lorikeet.app** into `/Applications`.
+3. Launch **Lorikeet** from `/Applications` (or Spotlight).
+4. Inside **Settings… → Integrations**, you can copy/rotate the API token, reveal the bundled Chrome `extension/` folder, and install the Antigravity plugin.
+
+### Option 2: Install from Source (Developers)
 Requirements: macOS, [uv](https://docs.astral.sh/uv/), internet for the first run (model and voices, ~400 MB).
 
 ```bash
@@ -90,39 +92,27 @@ This will:
 
 Re-run `./deploy/install.sh` after editing any file in this repo to redeploy. The model takes ~10 s to load after (re)start.
 
-### Packaged macOS App (`Lorikeet.app` / `.dmg`)
-
-Build a self-contained drag-and-drop bundle (includes `src/lorikeet/`, `deploy/plugin/`, `extension/`, `AppIcon.icns`, and a relocatable embedded Python; downloads model weights on first launch into `~/Library/Application Support/Lorikeet/hf_cache`):
+### Building `Lorikeet.dmg` Yourself
+Requires `uv` and Xcode Command Line Tools (`clang`). Outputs `dist/Lorikeet.app`, `dist/Lorikeet.dmg`, and `dist/lorikeet-extension.zip`:
 
 ```bash
 deploy/build_app.sh
 ```
 
-This outputs `dist/Lorikeet.app`, `dist/Lorikeet.dmg`, and `dist/lorikeet-extension.zip`. Drag `Lorikeet.app` into `/Applications`. Inside **Settings… → Integrations**, you can copy/rotate the API token, reveal the bundled Chrome `extension/` folder, and install the Antigravity plugin. See [docs/MACOS_PACKAGING.md](docs/MACOS_PACKAGING.md) for architecture details.
+See [docs/MACOS_PACKAGING.md](docs/MACOS_PACKAGING.md) for architecture details.
 
 ### Optional: Japanese & Mandarin Chinese (CJK)
 
-Install the optional `cjk` extras to enable native Japanese (`j`) and Mandarin Chinese (`z`) playback (otherwise Lorikeet falls back to speaking `"Japanese text"` / `"Chinese text"` once per span, or skips them in `skip` mode).
+Enable native Japanese (`j`) and Mandarin Chinese (`z`) playback **directly from Settings — no terminal required** (otherwise Lorikeet falls back to speaking `"Japanese text"` / `"Chinese text"` once per span, or skips them in `skip` mode):
 
-> **Japanese requires an extra dictionary download (~526 MB):** installing `misaki[ja]` does **not** bundle the MeCab/UniDic dictionary (`unidic/dicdir/mecabrc`). Run `python -m unidic download` once per environment after installing the extra.
+1. Open **Lorikeet Settings… → General**.
+2. Click **Install Japanese Dictionary…** (shown only when not yet installed).
+3. Lorikeet downloads the CJK packages and MeCab/UniDic dictionary (~526 MB) into `~/Library/Application Support/Lorikeet/cjk` in the background (keeping the installer slim and the signed `.app` untouched).
+4. Once finished, the install button hides automatically and native Japanese & Mandarin speech is ready immediately.
 
-```bash
-# Project venv:
-uv sync --extra cjk
-uv run python -m unidic download
+Toggle **CJK text** (`Auto` / `Skip`) and **Han / Kanji** (`Japanese` / `Chinese`) right in **Settings… → General**.
 
-# Packaged Lorikeet.app:
-PYTHONHOME="/Applications/Lorikeet.app/Contents/Resources/python" \
-PYTHONPATH="/Applications/Lorikeet.app/Contents/Resources/venv/lib/python3.12/site-packages" \
-  "/Applications/Lorikeet.app/Contents/Resources/venv/bin/python3" -m unidic download
-```
-
-Then restart the service / `Lorikeet.app`. Toggle **CJK text** (`Auto` / `Skip`) and **Han / Kanji** (`Japanese` / `Chinese`) in **Settings → General**, or via:
-
-```bash
-lorikeet cjk auto        # or: lorikeet cjk skip
-lorikeet cjk han ja      # or: lorikeet cjk han zh
-```
+*Developers running from source can also install into the project venv with `uv sync --extra cjk && uv run python -m unidic download`.*
 
 ## Features
 

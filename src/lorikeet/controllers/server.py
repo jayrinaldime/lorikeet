@@ -50,6 +50,10 @@ from ..models.text_processing import (
 )
 from ..models.text_processing import format_preview as _preview
 
+from .cjk_setup import ensure_cjk_on_sys_path, is_ja_dict_installed
+
+ensure_cjk_on_sys_path()
+
 SAMPLE_RATE = 24000
 SOCKET_PATH = Path(
     os.environ.get("LORIKEET_SOCK") or Path.home() / ".lorikeet" / "lorikeet.sock"
@@ -710,6 +714,16 @@ def cmd_health(args):
     }
 
 
+def cmd_reload_cjk(_args: dict) -> dict:
+    """Re-scan the user-writable CJK directory and clear cached missing-lang flags."""
+    ensure_cjk_on_sys_path()
+    _unavailable_langs.discard("j")
+    _unavailable_langs.discard("z")
+    _warned_cjk_langs.discard("j")
+    _warned_cjk_langs.discard("z")
+    return {"ja_dict_installed": is_ja_dict_installed()}
+
+
 COMMANDS = {
     "reply": cmd_reply,
     "speak": cmd_speak,
@@ -724,6 +738,7 @@ COMMANDS = {
     "settings_get": cmd_settings_get,
     "settings_set": cmd_settings_set,
     "auto_mute_set": cmd_auto_mute_set,
+    "reload_cjk": cmd_reload_cjk,
     "health": cmd_health,
 }
 

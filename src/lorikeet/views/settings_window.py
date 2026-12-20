@@ -197,6 +197,7 @@ class SettingsWindow:
         cjk_han_defaults: dict[str, str] | None = None,
         on_set_cjk_mode: Callable[[str], None] | None = None,
         on_set_cjk_han_default: Callable[[str], None] | None = None,
+        on_install_ja_dict: Callable[[], None] | None = None,
         pronunciation_rule_labels: dict[str, str] | None = None,
         on_set_pronunciation_rule: Callable[[str, bool], None] | None = None,
         on_toggle_pronunciation: Callable[[str, bool], None] | None = None,
@@ -234,6 +235,7 @@ class SettingsWindow:
         self._cjk_han_keys = list(self._cjk_han_defaults.keys())
         self._on_set_cjk_mode = on_set_cjk_mode
         self._on_set_cjk_han_default = on_set_cjk_han_default
+        self._on_install_ja_dict = on_install_ja_dict
         self._pronunciation_rule_labels = pronunciation_rule_labels or {}
         self._on_set_pronunciation_rule = on_set_pronunciation_rule
         self._on_toggle_pronunciation = on_toggle_pronunciation
@@ -416,8 +418,28 @@ class SettingsWindow:
 
         view.addSubview_(_separator((20, 138, 420, 1)))
 
+        # Optional Japanese dictionary install (hidden once installed)
+        self._ja_dict_btn = None
+        self._ja_dict_status = None
+        if self._on_install_ja_dict is not None:
+            ja_btn = NSButton.alloc().initWithFrame_(NSMakeRect(20, 96, 215, 26))
+            ja_btn.setTitle_("Install Japanese Dictionary…")
+            ja_btn.setBezelStyle_(NSBezelStyleRounded)
+            self._keep_button_target(ja_btn, self._on_install_ja_dict)
+            self._ja_dict_btn = ja_btn
+            view.addSubview_(ja_btn)
+
+            ja_status = _label(
+                "",
+                (243, 100, 200, 18),
+                size=11.0,
+                color=NSColor.secondaryLabelColor(),
+            )
+            self._ja_dict_status = ja_status
+            view.addSubview_(ja_status)
+
         # Playback interrupt & Launch at Login toggles
-        interrupt_cb = NSButton.alloc().initWithFrame_(NSMakeRect(20, 102, 275, 22))
+        interrupt_cb = NSButton.alloc().initWithFrame_(NSMakeRect(20, 62, 275, 22))
         interrupt_cb.setButtonType_(NSButtonTypeSwitch)
         interrupt_cb.setTitle_("Interrupt on selection / clipboard")
         self._keep_value_target(interrupt_cb, self._handle_interrupt_toggled)
@@ -426,7 +448,7 @@ class SettingsWindow:
 
         self._login_item_cb = None
         if self._on_set_login_item is not None:
-            login_cb = NSButton.alloc().initWithFrame_(NSMakeRect(305, 102, 140, 22))
+            login_cb = NSButton.alloc().initWithFrame_(NSMakeRect(305, 62, 140, 22))
             login_cb.setButtonType_(NSButtonTypeSwitch)
             login_cb.setTitle_("Launch at Login")
             self._keep_value_target(login_cb, self._handle_login_item_toggled)
@@ -833,6 +855,21 @@ class SettingsWindow:
             cjk_han = state.get("cjk_han_default", "ja")
             if cjk_han in self._cjk_han_keys:
                 self._cjk_han_seg.setSelectedSegment_(self._cjk_han_keys.index(cjk_han))
+
+        if self._ja_dict_btn is not None and self._ja_dict_status is not None:
+            installed = bool(state.get("ja_dict_installed", False))
+            installing = bool(state.get("cjk_installing", False))
+            status_text = str(state.get("cjk_install_status") or "")
+            self._ja_dict_btn.setHidden_(installed)
+            self._ja_dict_status.setHidden_(installed)
+            if not installed:
+                self._ja_dict_btn.setEnabled_(not installing)
+                self._ja_dict_btn.setTitle_(
+                    "Installing…" if installing else "Install Japanese Dictionary…"
+                )
+                self._ja_dict_status.setStringValue_(
+                    status_text if installing else "Not installed (~526 MB)"
+                )
 
         self._interrupt_cb.setState_(1 if state.get("selection_interrupt", True) else 0)
         if self._login_item_cb is not None:

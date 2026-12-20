@@ -37,6 +37,11 @@ from .app_runtime import (
     rotate_api_token,
     set_login_item_enabled,
 )
+from .cjk_setup import (
+    ensure_cjk_on_sys_path,
+    install_japanese_dict,
+    is_ja_dict_installed,
+)
 from .context_mute import (
     PollingWatcher,
     ScreenLockWatcher,
@@ -114,6 +119,9 @@ def _label_with_hint(label, combo):
 class LorikeetBar(rumps.App):
     def __init__(self):
         super().__init__("Lorikeet", title="TTS", quit_button=None)
+        ensure_cjk_on_sys_path()
+        self._cjk_installing = False
+        self._cjk_install_status = ""
         self.icon_state = None
         self.status = rumps.MenuItem("Starting…")
         self.mute = rumps.MenuItem("Mute", callback=self.toggle_mute)
@@ -266,6 +274,9 @@ class LorikeetBar(rumps.App):
             "mode": self.settings.get("mode", "summary"),
             "cjk_mode": self.settings.get("cjk_mode", "auto"),
             "cjk_han_default": self.settings.get("cjk_han_default", "ja"),
+            "ja_dict_installed": is_ja_dict_installed(),
+            "cjk_installing": self._cjk_installing,
+            "cjk_install_status": self._cjk_install_status,
             "voice": self.settings.get("voice", ""),
             "voices": self.settings.get("voices", {}),
             "speed": self.settings.get("speed", 1.0),
@@ -295,6 +306,7 @@ class LorikeetBar(rumps.App):
             on_set_mode=self.set_mode_key,
             on_set_cjk_mode=self.set_cjk_mode_key,
             on_set_cjk_han_default=self.set_cjk_han_default_key,
+            on_install_ja_dict=self.install_ja_dict,
             on_set_voice=self.set_voice_name,
             on_preview_voice=self.preview_voice,
             on_set_speed=self.set_speed_value,
@@ -605,6 +617,42 @@ class LorikeetBar(rumps.App):
         self.post("settings_set", voice=voice)
         self.preview_voice()
         self.refresh(None)
+
+    def install_ja_dict(self):
+        if self._cjk_installing:
+            return
+        self._cjk_installing = True
+        self._cjk_install_status = "Starting…"
+        refresh_settings_window()
+
+        def _worker():
+            def _progress(msg: str):
+                self._cjk_install_status = msg
+                AppHelper.callAfter(refresh_settings_window)
+
+            try:
+                install_japanese_dict(on_progress=_progress)
+                self.post("reload_cjk")
+                AppHelper.callAfter(
+                    rumps.notification,
+                    "Lorikeet",
+                    "Japanese dictionary installed",
+                    "Native Japanese & Mandarin speech is ready.",
+                )
+            except Exception as exc:
+                log.exception("Japanese dictionary install failed")
+                AppHelper.callAfter(
+                    rumps.notification,
+                    "Lorikeet",
+                    "Japanese dictionary install failed",
+                    str(exc),
+                )
+            finally:
+                self._cjk_installing = False
+                self._cjk_install_status = ""
+                AppHelper.callAfter(refresh_settings_window)
+
+        threading.Thread(target=_worker, daemon=True).start()
 
     def _cleanup_server(self):
         if self.server_manager is not None:
