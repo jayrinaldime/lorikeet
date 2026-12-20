@@ -22,3 +22,4 @@ When all planned features are finished, `roadmap/` should contain no remaining f
 - [macOS Drag-and-Drop `.app` / `.dmg` Packaging](macos-packaging.md) — Epic 16 (completed 2026-12-20)
 - [Menu Bar Hotkey Recorder UI](hotkey-recorder-ui.md) — Epic 17 (completed 2026-12-20)
 - [CJK (Chinese & Japanese) Text Handling & Voices](cjk-language-support.md) — Epic 18 (completed 2026-12-20)
+- [Chrome Extension: Progressive Auto-Scroll](chrome-extension-auto-scroll.md) — Epic 19 (completed 2026-12-20)

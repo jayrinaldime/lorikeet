@@ -11,10 +11,10 @@ As a user, I want a simple toggle in the Chrome extension popup to opt into auto
 - Add automated server tests for the extended `GET /health` contract and run the full `pytest` suite.
 
 ## Acceptance Criteria
-- [ ] Checkbox state persists across popup opens/closes.
-- [ ] **Stop Reading** immediately halts the active tab's scroll loop.
-- [ ] `uv run pytest -v` passes all new and existing tests.
-- [ ] Manual smoke check passes on the `r/AskAChinese` Reddit thread.
+- [x] Checkbox state persists across popup opens/closes.
+- [x] **Stop Reading** immediately halts the active tab's scroll loop.
+- [x] `uv run pytest -v` passes all new and existing tests.
+- [x] Manual smoke check passes on the `r/AskAChinese` Reddit thread.
 
 ## Tests
 - `uv run pytest -v` + manual Chrome popup smoke check.

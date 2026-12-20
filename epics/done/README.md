@@ -20,3 +20,4 @@ Finished epics moved out of [`epics/`](../README.md) once all stories and tests 
 - [Epic 16: macOS Drag-and-Drop `.app` / `.dmg` Packaging](16-macos-packaging/EPIC.md) (completed 2026-12-20)
 - [Epic 17: Menu Bar Hotkey Recorder UI](17-hotkey-recorder-ui/EPIC.md) (completed 2026-12-20)
 - [Epic 18: CJK (Chinese & Japanese) Text Handling & Voices](18-cjk-language-support/EPIC.md) (completed 2026-12-20)
+- [Epic 19: Chrome Extension — Progressive Auto-Scroll](19-chrome-extension-auto-scroll/EPIC.md) (completed 2026-12-20)

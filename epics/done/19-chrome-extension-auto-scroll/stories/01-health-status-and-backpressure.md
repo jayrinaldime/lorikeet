@@ -13,9 +13,9 @@ As the Chrome extension, I need lightweight playback status from the local HTTP 
   - `stop_epoch`: monotonically increasing integer incremented whenever `stop` / `clear_all` runs or mute engages.
 
 ## Acceptance Criteria
-- [ ] `GET /health` still returns HTTP 200 with `"ok": true`.
-- [ ] `queue_depth`, `playing`, `muted`, and `stop_epoch` reflect live server state accurately.
-- [ ] Calling `stop` or enabling mute increments `stop_epoch`.
+- [x] `GET /health` still returns HTTP 200 with `"ok": true`.
+- [x] `queue_depth`, `playing`, `muted`, and `stop_epoch` reflect live server state accurately.
+- [x] Calling `stop` or enabling mute increments `stop_epoch`.
 
 ## Tests
 - Unit/integration tests in `tests/` exercising `GET /health` during idle, queued, stopped, and muted states.

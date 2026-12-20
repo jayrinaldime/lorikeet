@@ -25,6 +25,7 @@ Structured implementation breakdown for items in [`roadmap/PRIORITY.md`](../road
 | 10 | [Tests & Hardening](done/10-tests-and-hardening/EPIC.md) | Medium | Medium | Start `pytest` setup alongside Phase 1 | Done |
 | 17 | [Menu Bar Hotkey Recorder UI](done/17-hotkey-recorder-ui/EPIC.md) | Medium | Small | 02 | Done |
 | 18 | [CJK (Chinese & Japanese) Text Handling & Voices](done/18-cjk-language-support/EPIC.md) | Medium | Medium | None | Done |
+| 20 | [Expanded Playback Speed Range (0.25× – 3×)](20-expanded-speed-range/EPIC.md) | Medium | Small | 11 | Planned |
 
 ## Phase 3 — Quality-of-Life Extras, New Surfaces & Distribution
 
@@ -36,4 +37,4 @@ Structured implementation breakdown for items in [`roadmap/PRIORITY.md`](../road
 | 14 | [Save Spoken Text / Selection as MP3](14-save-to-mp3/EPIC.md) | Low | Medium | 04 (optional) |
 | 15 | [Chrome Extension (Read Web Pages Aloud)](done/15-chrome-extension/EPIC.md) | Medium | Large | 04, 10 | Done |
 | 16 | [macOS Drag-and-Drop `.app` / `.dmg` Packaging](done/16-macos-packaging/EPIC.md) | Low | Large | Core features settled | Done |
-| 19 | [Chrome Extension — Progressive Auto-Scroll](19-chrome-extension-auto-scroll/EPIC.md) | Medium | Medium | 15 | Idea |
+| 19 | [Chrome Extension — Progressive Auto-Scroll](done/19-chrome-extension-auto-scroll/EPIC.md) | Medium | Medium | 15 | Done |

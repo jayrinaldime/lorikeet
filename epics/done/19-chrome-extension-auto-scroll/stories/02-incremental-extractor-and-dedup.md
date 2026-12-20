@@ -11,9 +11,9 @@ As a user reading a lazy-loaded Reddit thread, I want newly loaded comments extr
 - Keep existing `"page"` and `"selection"` modes unchanged for static pages.
 
 ## Acceptance Criteria
-- [ ] Repeated calls after scrolling return only newly loaded items once deduplicated by the caller.
-- [ ] Static `"page"` and `"selection"` extraction behavior remains unchanged.
-- [ ] Reddit comment metadata/buttons aren't read noisily where cleanly separable.
+- [x] Repeated calls after scrolling return only newly loaded items once deduplicated by the caller.
+- [x] Static `"page"` and `"selection"` extraction behavior remains unchanged.
+- [x] Reddit comment metadata/buttons aren't read noisily where cleanly separable.
 
 ## Tests
 - Manual verification in Chrome DevTools console on the `r/AskAChinese` Reddit thread (before and after scrolling).

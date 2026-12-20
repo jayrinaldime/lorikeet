@@ -1,13 +1,13 @@
 # Epic 19: Chrome Extension — Progressive Auto-Scroll
 
-- **Status:** Idea
+- **Status:** Done
 - **Priority:** Medium
 - **Phase:** 3
-- **Roadmap:** [`roadmap/chrome-extension-auto-scroll.md`](../../roadmap/chrome-extension-auto-scroll.md)
-- **Dependencies:** [Epic 15: Chrome Extension](../done/15-chrome-extension/EPIC.md)
+- **Roadmap:** [`roadmap/done/chrome-extension-auto-scroll.md`](../../../roadmap/done/chrome-extension-auto-scroll.md)
+- **Dependencies:** [Epic 15: Chrome Extension](../15-chrome-extension/EPIC.md)
 
 ## Goal
-Allow the Chrome extension to read full infinite-scroll / lazy-loaded pages — such as Reddit threads (`r/AskAChinese`) — by scrolling down progressively as Kokoro reads, capturing newly loaded comments without duplicates, and stopping cleanly when the thread ends or playback is stopped.
+Allow the Chrome extension to read full infinite-scroll / lazy-loaded pages — such as Reddit threads (`r/AskAChinese`) — by scrolling down progressively as Kokoro reads, capturing newly loaded comments without duplicates, **highlighting the currently spoken sentence in the browser via the CSS Custom Highlight API**, and stopping cleanly when the thread ends or playback is stopped.
 
 ## Technical Design
 - **Server status (`src/kokoro_voice/controllers/server.py`):**

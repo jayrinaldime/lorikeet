@@ -102,7 +102,10 @@ def test_dispatch_unknown_and_malformed_requests():
     assert server.dispatch(b"not json")["ok"] is False
     assert server.dispatch(b"[]")["ok"] is False
     assert server.dispatch(b'{"cmd": "nope"}')["ok"] is False
-    assert server.dispatch(b'{"cmd": "health"}') == {"ok": True}
+    health = server.dispatch(b'{"cmd": "health"}')
+    assert health["ok"] is True
+    assert "queue_depth" in health
+    assert "stop_epoch" in health
 
 
 def test_dispatch_settings_set_and_muted_reply(isolated_settings, monkeypatch):

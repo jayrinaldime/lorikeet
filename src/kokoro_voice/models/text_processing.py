@@ -91,8 +91,12 @@ def strip_cjk(text: str) -> str:
     return out
 
 
-def clean_text(text: str) -> str:
-    """Strip markdown so it sounds natural when spoken."""
+def clean_text(text: str, apply_rules: bool = True) -> str:
+    """Strip markdown so it sounds natural when spoken.
+
+    When ``apply_rules`` is False, pronunciation rewrites are skipped so the
+    returned string stays aligned with source text for UI highlighting.
+    """
     text = re.sub(r"```.*?```", " code block omitted. ", text, flags=re.S)
     text = re.sub(r"`([^`]*)`", r"\1", text)
     text = re.sub(r"!\[[^\]]*\]\([^)]*\)", "", text)
@@ -101,7 +105,7 @@ def clean_text(text: str) -> str:
     text = re.sub(r"^\s*[#>*\-|]+\s*", "", text, flags=re.M)
     text = re.sub(r"[*_~|]+", "", text)
     text = re.sub(r"\s+", " ", text).strip()
-    return apply_pronunciations(text)
+    return apply_pronunciations(text) if apply_rules else text
 
 
 def split_chunks(text: str, min_len: int = 50, max_len: int = 250) -> list[str]:

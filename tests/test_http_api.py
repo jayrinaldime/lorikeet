@@ -103,7 +103,17 @@ def test_health_requires_valid_bearer_token(http_env):
         host, port, "GET", "/health", headers={"Authorization": f"Bearer {token}"}
     )
     assert status == 200
-    assert data == {"ok": True}
+    assert data["ok"] is True
+    assert {
+        "queue_depth",
+        "playing",
+        "paused",
+        "muted",
+        "stop_epoch",
+        "current_item_id",
+        "current_chunk_index",
+        "current_text",
+    }.issubset(data.keys())
     assert "Access-Control-Allow-Origin" not in headers
 
 
@@ -208,4 +218,120 @@ def test_unexposed_routes_and_options_have_no_cors(http_env):
 
 def test_unix_dispatch_health_unaffected():
     resp = server.dispatch(json.dumps({"cmd": "health"}).encode())
-    assert resp == {"ok": True}
+    assert resp["ok"] is True
+    assert "queue_depth" in resp
+    assert "stop_epoch" in resp
+
+
+def test_health_reports_queue_playing_stop_and_mute(http_env, monkeypatch):
+    host, port, token = http_env["host"], http_env["port"], http_env["token"]
+    auth = {"Authorization": f"Bearer {token}"}
+
+    server.clear_all()
+    _, _, idle = _request(host, port, "GET", "/health", headers=auth)
+    assert idle["ok"] is True
+    assert idle["playing"] is False
+    assert idle["muted"] is False
+    assert idle["queue_depth"] == 0
+    assert idle["current_item_id"] is None
+    assert idle["current_chunk_index"] is None
+    assert idle["current_text"] is None
+    start_epoch = idle["stop_epoch"]
+
+    # Simulate queued chunk + active player metadata
+    class _FakeRunningPlayer:
+        def __init__(self):
+            self.stopped = False
+
+        def poll(self):
+            return -15 if self.stopped else None
+
+        def terminate(self):
+            self.stopped = True
+
+    server.pending.append(
+        (
+            server.epoch,
+            "spoken",
+            "af_heart",
+            1.0,
+            {"item_id": "t1_abc", "chunk_index": 1, "text": "Hello world."},
+        )
+    )
+    with server.play_lock:
+        monkeypatch.setattr(server, "current_player", _FakeRunningPlayer())
+        monkeypatch.setattr(
+            server,
+            "current_meta",
+            {"item_id": "t1_abc", "chunk_index": 0, "text": "First sentence."},
+        )
+
+    _, _, active = _request(host, port, "GET", "/health", headers=auth)
+    assert active["playing"] is True
+    assert active["queue_depth"] == 1
+    assert active["current_item_id"] == "t1_abc"
+    assert active["current_chunk_index"] == 0
+    assert active["current_text"] == "First sentence."
+
+    # Stop bumps stop_epoch and clears queue + current highlight metadata
+    server.cmd_stop({})
+    _, _, stopped = _request(host, port, "GET", "/health", headers=auth)
+    assert stopped["stop_epoch"] == start_epoch + 1
+    assert stopped["queue_depth"] == 0
+    assert stopped["playing"] is False
+    assert stopped["current_item_id"] is None
+    assert stopped["current_text"] is None
+
+    # Muting bumps stop_epoch and sets muted=True
+    server.cmd_settings_set({"muted": True})
+    _, _, muted = _request(host, port, "GET", "/health", headers=auth)
+    assert muted["muted"] is True
+    assert muted["stop_epoch"] == start_epoch + 2
+
+
+def test_speak_forwards_optional_item_id(tmp_path, monkeypatch):
+    settings_path = tmp_path / "settings.json"
+    token_path = tmp_path / "token"
+    monkeypatch.setattr(server, "SETTINGS_PATH", settings_path)
+    monkeypatch.setattr(server, "TOKEN_PATH", token_path)
+    with server.auto_mute_lock:
+        server.auto_muted_reasons.clear()
+
+    token = server.load_or_create_token(token_path)
+    httpd, thread = server.start_http_server(token, host="127.0.0.1", port=0)
+    port = httpd.server_address[1]
+    auth = {
+        "Authorization": f"Bearer {token}",
+        "Content-Type": "application/json",
+    }
+    try:
+        server.clear_all()
+        status, _, data = _request(
+            "127.0.0.1",
+            port,
+            "POST",
+            "/speak",
+            body=json.dumps(
+                {
+                    "text": "Check the API docs carefully. They explain every option clearly.",
+                    "source": "extension",
+                    "item_id": "t1_xyz",
+                }
+            ),
+            headers=auth,
+        )
+        assert status == 200
+        assert data["ok"] is True
+        assert data["chunks"] >= 1
+        assert len(server.pending) >= 1
+        ep, spoken, _voice, _speed, meta = server.pending[0]
+        assert ep == server.epoch
+        assert meta["item_id"] == "t1_xyz"
+        assert meta["chunk_index"] == 0
+        assert "API" in meta["text"]
+        assert isinstance(spoken, str) and len(spoken) > 0
+    finally:
+        server.clear_all()
+        httpd.shutdown()
+        httpd.server_close()
+        thread.join(timeout=2)

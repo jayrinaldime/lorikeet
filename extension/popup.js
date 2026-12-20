@@ -4,9 +4,13 @@ const badgeEl = document.getElementById("status-badge");
 const messageEl = document.getElementById("message");
 const tokenInput = document.getElementById("token-input");
 const portInput = document.getElementById("port-input");
+const autoScrollInput = document.getElementById("auto-scroll-input");
 const btnSelection = document.getElementById("btn-selection");
 const btnPage = document.getElementById("btn-page");
+const btnStop = document.getElementById("btn-stop");
 const btnSave = document.getElementById("btn-save");
+
+let statusTimer = null;
 
 function setBadge(label, kind) {
   badgeEl.textContent = label;
@@ -22,6 +26,45 @@ function setBusy(busy) {
   btnSelection.disabled = busy;
   btnPage.disabled = busy;
   btnSave.disabled = busy;
+}
+
+function updateStopUi(status) {
+  const active = Boolean(status?.active);
+  btnStop.hidden = !active;
+  btnStop.disabled = !active;
+
+  if (active) {
+    const count = status.itemsSent ?? 0;
+    setMessage(`Reading (${count} item${count === 1 ? "" : "s"})…`);
+    return true;
+  }
+  if (status?.state === "stopped") {
+    setMessage("Stopped.");
+  } else if (status?.state === "finished") {
+    setMessage(`Finished (${status.itemsSent ?? 0} items).`);
+  }
+  return false;
+}
+
+async function refreshSessionStatus() {
+  try {
+    const res = await chrome.runtime.sendMessage({ type: "getSessionStatus" });
+    const active = updateStopUi(res);
+    if (!active && statusTimer) {
+      clearInterval(statusTimer);
+      statusTimer = null;
+    }
+  } catch {
+    if (statusTimer) {
+      clearInterval(statusTimer);
+      statusTimer = null;
+    }
+  }
+}
+
+function startStatusPolling() {
+  if (statusTimer) return;
+  statusTimer = setInterval(refreshSessionStatus, 600);
 }
 
 async function checkHealth() {
@@ -45,7 +88,11 @@ async function triggerRead(type) {
   setBusy(true);
   setMessage("Sending to Kokoro…");
   try {
-    const res = await chrome.runtime.sendMessage({ type });
+    const payload =
+      type === "readPage"
+        ? { type, autoScroll: Boolean(autoScrollInput.checked) }
+        : { type };
+    const res = await chrome.runtime.sendMessage(payload);
     if (!res?.ok) {
       setMessage(res?.error || "Request failed.", true);
       if (res?.status === 401) {
@@ -56,6 +103,12 @@ async function triggerRead(type) {
     const status = res.data?.status;
     if (status === "muted") {
       setMessage("Kokoro is muted — nothing spoken.");
+    } else if (status === "streaming") {
+      const count = res.data?.itemsSent ?? 0;
+      btnStop.hidden = false;
+      btnStop.disabled = false;
+      setMessage(`Reading (${count} item${count === 1 ? "" : "s"})…`);
+      startStatusPolling();
     } else if (status === "queued") {
       const chunks = res.data?.chunks ?? 0;
       setMessage(`Queued ${chunks} chunk${chunks === 1 ? "" : "s"}.`);
@@ -69,6 +122,23 @@ async function triggerRead(type) {
 
 btnSelection.addEventListener("click", () => triggerRead("readSelection"));
 btnPage.addEventListener("click", () => triggerRead("readPage"));
+
+btnStop.addEventListener("click", async () => {
+  btnStop.disabled = true;
+  const res = await chrome.runtime.sendMessage({ type: "stopReading" });
+  if (statusTimer) {
+    clearInterval(statusTimer);
+    statusTimer = null;
+  }
+  btnStop.hidden = true;
+  if (res?.ok) {
+    setMessage("Stopped.");
+  }
+});
+
+autoScrollInput.addEventListener("change", async () => {
+  await chrome.storage.local.set({ autoScroll: Boolean(autoScrollInput.checked) });
+});
 
 btnSave.addEventListener("click", async () => {
   const token = tokenInput.value.trim();
@@ -84,7 +154,7 @@ btnSave.addEventListener("click", async () => {
 });
 
 (async () => {
-  const data = await chrome.storage.local.get(["token", "port"]);
+  const data = await chrome.storage.local.get(["token", "port", "autoScroll"]);
   if (typeof data.token === "string") {
     tokenInput.value = data.token;
   }
@@ -93,5 +163,10 @@ btnSave.addEventListener("click", async () => {
     Number.isInteger(rawPort) && rawPort >= 1 && rawPort <= 65535
       ? String(rawPort)
       : String(DEFAULT_PORT);
+  autoScrollInput.checked = Boolean(data.autoScroll);
   await checkHealth();
+  await refreshSessionStatus();
+  if (!btnStop.hidden) {
+    startStatusPolling();
+  }
 })();

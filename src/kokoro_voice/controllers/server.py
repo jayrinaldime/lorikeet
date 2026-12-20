@@ -22,6 +22,7 @@ import soundfile as sf
 from kokoro import KPipeline
 
 from ..models import settings as _settings_model
+from ..models.pronunciations import apply_pronunciations
 from ..models.settings import (
     ALL_VOICES,
     CJK_HAN_DEFAULTS,
@@ -70,6 +71,7 @@ _CJK_PLACEHOLDERS = {
 }
 play_lock = threading.Lock()
 current_player = None
+current_meta: dict | None = None
 paused = False
 pause_event = threading.Event()
 pause_event.set()  # set = running (not paused)
@@ -217,9 +219,10 @@ def _send_signal(player, sig):
 
 
 def stop_playback():
-    global paused
+    global paused, current_meta
     was_paused = paused
     paused = False
+    current_meta = None
     pause_event.set()
     if current_player and current_player.poll() is None:
         if was_paused:
@@ -286,6 +289,20 @@ slots = threading.Semaphore(MAX_READY)
 epoch = 0  # bumped by the stop command to invalidate everything queued so far
 
 
+def _unpack_pending_item(item):
+    if len(item) == 5:
+        return item
+    ep, chunk, voice, speed = item
+    return ep, chunk, voice, speed, None
+
+
+def _unpack_audio_item(item):
+    if len(item) == 3:
+        return item
+    ep, path = item
+    return ep, path, None
+
+
 def producer_loop(stop_event: threading.Event | None = None):
     while stop_event is None or not stop_event.is_set():
         with pending_cond:
@@ -293,7 +310,7 @@ def producer_loop(stop_event: threading.Event | None = None):
                 if stop_event is not None and stop_event.is_set():
                     return
                 pending_cond.wait(timeout=0.1 if stop_event is not None else None)
-            ep, chunk, voice, speed = pending.popleft()
+            ep, chunk, voice, speed, meta = _unpack_pending_item(pending.popleft())
         slots.acquire()  # blocks while 5 audio files are already waiting
         if ep != epoch or (stop_event is not None and stop_event.is_set()):
             slots.release()
@@ -307,7 +324,7 @@ def producer_loop(stop_event: threading.Event | None = None):
             f = tempfile.NamedTemporaryFile(suffix=".wav", delete=False)
             sf.write(f, np.concatenate(parts), SAMPLE_RATE, format="WAV")
             f.close()
-            audio_q.put((ep, f.name))
+            audio_q.put((ep, f.name, meta))
             print(
                 f"generated {len(chunk)} chars in {time.perf_counter() - t0:.2f}s "
                 f"(ready={audio_q.qsize()}, pending={len(pending)})"
@@ -318,10 +335,11 @@ def producer_loop(stop_event: threading.Event | None = None):
 
 
 def player_loop():
-    global current_player
+    global current_player, current_meta
     while True:
-        ep, path = audio_q.get()
+        ep, path, meta = _unpack_audio_item(audio_q.get())
         slots.release()  # one slot free again -> producer may generate the next chunk
+        proc = None
         while True:
             with play_lock:
                 if ep != epoch:
@@ -329,12 +347,17 @@ def player_loop():
                     path = None
                     break
                 if not paused:
-                    current_player = subprocess.Popen([AFPLAY, path])
+                    proc = subprocess.Popen([AFPLAY, path])
+                    current_player = proc
+                    current_meta = meta
                     break
             pause_event.wait()
         if path is None:
             continue
-        current_player.wait()
+        proc.wait()
+        with play_lock:
+            if current_player is proc:
+                current_meta = None
         os.unlink(path)
 
 
@@ -354,28 +377,45 @@ def _record_history(text: str, chunks: list[str], voice: str, speed: float):
         )
 
 
-def _enqueue_chunks(chunks: list[str], voice: str, speed: float) -> int:
+def _enqueue_chunks(
+    chunks: list[str],
+    voice: str,
+    speed: float,
+    metas: list[dict | None] | None = None,
+) -> int:
     with pending_cond:
-        for c in chunks:
-            pending.append((epoch, c, voice, speed))
+        for i, c in enumerate(chunks):
+            meta = metas[i] if metas and i < len(metas) else None
+            pending.append((epoch, c, voice, speed, meta))
         pending_cond.notify()
     return len(chunks)
 
 
-def enqueue(text: str, voice: str, speed: float, record_history: bool = True):
-    cleaned = clean_text(text)
+def enqueue(
+    text: str,
+    voice: str,
+    speed: float,
+    record_history: bool = True,
+    item_id: str | None = None,
+):
+    display_base = clean_text(text, apply_rules=False)
     if load_settings().get("cjk_mode", DEFAULTS["cjk_mode"]) == "skip":
-        cleaned = strip_cjk(cleaned)
-    chunks = split_chunks(cleaned) if cleaned else []
-    if record_history and chunks:
-        _record_history(text, chunks, voice, speed)
-    return _enqueue_chunks(chunks, voice, speed)
+        display_base = strip_cjk(display_base)
+    display_chunks = split_chunks(display_base) if display_base else []
+    speak_chunks = [apply_pronunciations(c) for c in display_chunks]
+    metas = [
+        {"item_id": item_id, "chunk_index": i, "text": dc}
+        for i, dc in enumerate(display_chunks)
+    ]
+    if record_history and speak_chunks:
+        _record_history(text, speak_chunks, voice, speed)
+    return _enqueue_chunks(speak_chunks, voice, speed, metas=metas)
 
 
 def _drain_audio_queue():
     while True:  # drop audio that was generated but not yet played
         try:
-            _, path = audio_q.get_nowait()
+            _, path, _ = _unpack_audio_item(audio_q.get_nowait())
         except queue.Empty:
             break
         slots.release()
@@ -414,15 +454,19 @@ def _text(args) -> str:
 
 def cmd_speak(args):
     """Queue text to be spoken in order, never interrupting. Optional voice, speed,
-    source, force (speak even if muted)."""
+    source, item_id, force (speak even if muted)."""
     text = _text(args)
     s = load_settings()
     if is_effectively_muted(s) and not args.get("force"):
         return {"status": "muted"}
     source = args.get("source") if isinstance(args.get("source"), str) else None
+    item_id = args.get("item_id") if isinstance(args.get("item_id"), str) else None
     voice = resolve_voice(args, s, source=source)
     speed = _speed(args.get("speed"), s["speed"])
-    n = enqueue(text, voice, speed)
+    if item_id is not None:
+        n = enqueue(text, voice, speed, item_id=item_id)
+    else:
+        n = enqueue(text, voice, speed)
     return {"status": "queued", "chunks": n, "voice": voice, "speed": speed}
 
 
@@ -616,7 +660,23 @@ def cmd_settings_set(args):
 
 
 def cmd_health(args):
-    return {}
+    s = load_settings()
+    with play_lock:
+        is_playing = current_player is not None and current_player.poll() is None
+        meta = dict(current_meta) if (is_playing and current_meta) else None
+    with pending_cond:
+        pending_count = len(pending)
+        current_epoch = epoch
+    return {
+        "queue_depth": pending_count + audio_q.qsize(),
+        "playing": is_playing,
+        "paused": paused,
+        "muted": is_effectively_muted(s),
+        "stop_epoch": current_epoch,
+        "current_item_id": meta.get("item_id") if meta else None,
+        "current_chunk_index": meta.get("chunk_index") if meta else None,
+        "current_text": meta.get("text") if meta else None,
+    }
 
 
 COMMANDS = {

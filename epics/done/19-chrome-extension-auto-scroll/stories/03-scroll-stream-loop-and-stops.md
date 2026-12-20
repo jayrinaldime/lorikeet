@@ -18,10 +18,10 @@ As a user, I want the extension to scroll down automatically as Kokoro finishes 
   - Tab closes, navigates away, or user clicks **Stop Reading**.
 
 ## Acceptance Criteria
-- [ ] Extension never queues hundreds of unseen comments ahead of playback.
-- [ ] Clicking Stop or Mute on the Mac menu bar cancels the scroll loop on the next poll.
-- [ ] Closing/navigating the tab cleans up the session cleanly.
-- [ ] Reaching the end of the thread stops after `N` idle attempts without spinning forever.
+- [x] Extension never queues hundreds of unseen comments ahead of playback.
+- [x] Clicking Stop or Mute on the Mac menu bar cancels the scroll loop on the next poll.
+- [x] Closing/navigating the tab cleans up the session cleanly.
+- [x] Reaching the end of the thread stops after `N` idle attempts without spinning forever.
 
 ## Tests
 - Manual verification on a long Reddit thread checking both normal completion and mid-stream cancellation.
