@@ -222,6 +222,7 @@ def install_antigravity_plugin(
     *,
     python_executable: str | None = None,
     app_dir: Path | None = None,
+    python_home: Path | str | None = None,
     home: Path | None = None,
 ) -> Path:
     """Install deploy/plugin into ~/.gemini/config/plugins/kokoro-voice/."""
@@ -242,8 +243,19 @@ def install_antigravity_plugin(
     hooks_path = dest / "hooks.json"
     if hooks_path.exists():
         if python_executable is not None and app_dir is not None:
+            norm_app_dir = os.path.normpath(str(app_dir))
+            norm_py_exe = os.path.normpath(str(python_executable))
+            resolved_py_home: str | None
+            if python_home is not None:
+                resolved_py_home = os.path.normpath(str(python_home))
+            else:
+                sibling_py = Path(norm_app_dir).parent / "python"
+                resolved_py_home = (
+                    str(sibling_py) if sibling_py.is_dir() else os.environ.get("PYTHONHOME")
+                )
+            env_prefix = f'PYTHONHOME="{resolved_py_home}" ' if resolved_py_home else ""
             command = (
-                f'PYTHONPATH="{app_dir}" "{python_executable}" '
+                f'{env_prefix}PYTHONPATH="{norm_app_dir}" "{norm_py_exe}" '
                 "-m kokoro_voice.speak_hook"
             )
             data = json.loads(hooks_path.read_text(encoding="utf-8"))

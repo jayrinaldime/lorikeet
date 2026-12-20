@@ -113,7 +113,8 @@ def main():
     save_last_reply_hash(digest)
 
 
-try:
-    main()
-except Exception:
-    pass  # service down / any error: stay silent, never block the agent
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception:
+        pass  # service down / any error: stay silent, never block the agent

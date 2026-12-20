@@ -171,18 +171,24 @@ def test_install_antigravity_plugin_standard_and_embedded(tmp_path: Path):
     assert "__HOME__" not in cmd
     assert str(home) in cmd
 
-    # Embedded mode points to bundled python and app_dir
+    # Embedded mode points to bundled python, app_dir, and PYTHONHOME
+    py_home = tmp_path / "Contents" / "Resources" / "python"
+    py_home.mkdir(parents=True)
+    app_dir = tmp_path / "Contents" / "Resources" / "app"
+    app_dir.mkdir(parents=True)
+    py_exe = str(tmp_path / "Contents" / "MacOS" / ".." / "Resources" / "venv" / "bin" / "python3")
     dest2 = install_antigravity_plugin(
         src,
         dest_dir=tmp_path / "embedded_plugin",
-        python_executable="/Applications/KokoroVoice.app/Contents/Resources/venv/bin/python3",
-        app_dir=Path("/Applications/KokoroVoice.app/Contents/Resources/app"),
+        python_executable=py_exe,
+        app_dir=app_dir,
         home=home,
     )
     hooks2 = json.loads((dest2 / "hooks.json").read_text(encoding="utf-8"))
     cmd2 = hooks2["kokoro-voice"]["Stop"][0]["command"]
-    assert "/Applications/KokoroVoice.app/Contents/Resources/venv/bin/python3" in cmd2
-    assert "/Applications/KokoroVoice.app/Contents/Resources/app" in cmd2
+    assert f'PYTHONHOME="{py_home}"' in cmd2
+    assert f'PYTHONPATH="{app_dir}"' in cmd2
+    assert "MacOS/.." not in cmd2
     assert "-m kokoro_voice.speak_hook" in cmd2
 
 
