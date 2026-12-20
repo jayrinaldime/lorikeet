@@ -97,7 +97,7 @@ sequenceDiagram
     end
     L->>Q: get()
     L->>P: slots.release() (buffer 5->4, producer resumes)
-    L->>L: wait if paused; else afplay wav, then delete it
+    L->>L: wait if paused, otherwise afplay wav and delete it
 ```
 
 - **No interruption**: requests append FIFO across all sources (selection/clipboard optionally sends `stop` first when `selection_interrupt` is enabled).
