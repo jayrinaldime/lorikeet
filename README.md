@@ -1,64 +1,59 @@
-# Kokoro Voice for Antigravity
+<p align="center">
+  <img src="deploy/assets/AppIcon.png" alt="Lorikeet logo" width="128" />
+</p>
 
-Listen to your AI agent instead of reading it. After every agent turn, a local text-to-speech model ([Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M)) reads the reply aloud. Everything runs on your Mac: no cloud, no API key, no cost.
+<h1 align="center">Lorikeet</h1>
 
-- Works in **every workspace** through an Antigravity plugin (`kokoro-voice`).
-- Speaks a **short summary** or the **whole reply**, your choice.
-- **Menu bar icon** with live queue badge to mute, pause/resume, rewind/replay, change voice, speed, mode, auto-mute, hotkeys, and the icon itself.
-- **Global macOS hotkeys** (zero Accessibility permissions needed) + live **Hotkey Recorder UI**.
+<p align="center">
+  A local, system-wide text-to-speech application for macOS.
+</p>
+
+Read selected text in any app, listen to articles and web pages in your browser, hear replies from coding agents like Antigravity, or convert EPUB/PDF books into audiobooks — all on-device with no cloud, no API key, and no cost.
+
+Currently powered by [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) as its default local engine, designed so the underlying TTS model can be swapped as better local models emerge.
+
+- **System-wide playback** from any macOS app via global hotkeys (selection or clipboard) and the **Speak with Lorikeet** Quick Action Service.
+- **Browser integration** through the Manifest V3 Chrome extension (read selections or full web pages aloud with auto-scroll & highlighting).
+- **Coding agent integration** (including an **Antigravity** plugin) that speaks either a short summary or the whole reply after each turn.
+- **Official Lorikeet menu bar icon** with live queue badge to mute, pause/resume, rewind/replay, and open the tabbed native **Settings…** window.
+- **Global macOS hotkeys** (zero Accessibility permissions needed for default shortcuts) + live **Hotkey Recorder UI**.
 - **Per-source voices** (`reply`, `selection`, `clipboard`, `cli`, `extension`) and a shared **custom pronunciation dictionary**.
+- **English, Japanese & Mandarin Chinese** support (optional `cjk` extras for native Japanese and Mandarin playback).
 - **Context auto-mute** for screen lock, active microphone (calls), and Focus / Do Not Disturb without overwriting manual mute.
-- Replies are **queued** FIFO and never cut each other off; audio is generated just-in-time (max 5 files buffered).
-- Runs as a **background service** that starts at login.
+- **FIFO background queue** that never cuts speech off; audio is generated just-in-time (max 5 files buffered).
 
 macOS only (uses `afplay`, `launchd`, Carbon hotkeys, CoreAudio, and the menu bar).
 
-## Install
+## Ways to Use Lorikeet
 
-Requirements: macOS, [uv](https://docs.astral.sh/uv/), internet for the first run (model and voices, ~400 MB).
+### 1. Any macOS App (Hotkeys & Quick Action)
+Speak text from editors, PDFs, Slack, Mail, Terminal, or anywhere else:
+- **Speak clipboard** (`⌃⌥V`) — works out of the box with no Accessibility permissions.
+- **Speak selection** (`⌃⌥R`) — enabled inside the packaged **`Lorikeet.app`** bundle (grant permission in **System Settings → Privacy & Security → Device Control and Data Access**, or **Accessibility** on older macOS).
+- **Speak with Lorikeet** Quick Action — right-click selected text in any app and choose **Services → Speak with Lorikeet**.
 
+### 2. Browser (Chrome Extension)
+Read selected text or full web articles aloud directly from Chrome. The service runs a loopback-only HTTP listener on `127.0.0.1:18765` (configurable via `LORIKEET_HTTP_PORT`) secured with a Bearer token stored in `~/.lorikeet/token` (`0600`) and no permissive CORS headers.
+
+1. Open `chrome://extensions`, enable **Developer mode**, click **Load unpacked**, and select the `extension/` folder.
+2. Print your API token:
+   ```bash
+   lorikeet token
+   ```
+3. Click the **Lorikeet** extension icon, paste the token, and click **Save & check** (status turns **Connected**).
+4. Right-click any page or selection and choose **Read selection with Lorikeet** or **Read page with Lorikeet**, or use the toolbar popup. Chrome respects the global mute switch.
+
+Rotate the token at any time (invalidating the old one after restart):
 ```bash
-./deploy/install.sh
+lorikeet token --rotate
 ```
 
-This will:
-1. Copy the runtime to `~/.local/share/kokoro-tts/` (own Python 3.12 venv, off any external drive).
-2. Download the model and all voices once.
-3. Install and start two LaunchAgents: `com.user.kokoro-tts` (the service) and `com.user.kokoro-menubar` (the icon).
-4. Install the Antigravity plugin at `~/.gemini/config/plugins/kokoro-voice/`.
-5. Install the **Speak with Kokoro** Quick Action Service at `~/Library/Services/Speak with Kokoro.workflow`.
-6. Put the `kokoro` command at `~/.local/bin/kokoro`.
+See [docs/CHROME_EXTENSION_INSTALL.md](docs/CHROME_EXTENSION_INSTALL.md) for the full Chrome setup and troubleshooting guide.
 
-Re-run `./deploy/install.sh` after editing any file in this repo to redeploy. The model takes ~10 s to load after (re)start.
+### 3. Coding Agents (e.g., Antigravity)
+Lorikeet includes an **Antigravity** plugin (`lorikeet`) as one example integration — any agent or script can also talk to Lorikeet via the `lorikeet` CLI, Unix socket, or loopback HTTP API.
 
-### Optional: Japanese & Mandarin Chinese (CJK)
-
-Install the optional `cjk` extras to enable native Japanese (`j`) and Mandarin Chinese (`z`) playback (otherwise Kokoro falls back to speaking `"Japanese text"` / `"Chinese text"` once per span, or skips them in `skip` mode).
-
-> **Japanese requires an extra dictionary download (~526 MB):** installing `misaki[ja]` does **not** bundle the MeCab/UniDic dictionary (`unidic/dicdir/mecabrc`). Run `python -m unidic download` once per environment after installing the extra.
-
-```bash
-# Project venv:
-uv sync --extra cjk
-uv run python -m unidic download
-
-# Packaged KokoroVoice.app:
-PYTHONHOME="/Applications/KokoroVoice.app/Contents/Resources/python" \
-PYTHONPATH="/Applications/KokoroVoice.app/Contents/Resources/venv/lib/python3.12/site-packages" \
-  "/Applications/KokoroVoice.app/Contents/Resources/venv/bin/python3" -m unidic download
-```
-
-Then restart the service / `KokoroVoice.app`. Toggle **CJK text** (`Auto` / `Skip`) and **Han / Kanji** (`Japanese` / `Chinese`) in **Settings → General**, or via:
-
-```bash
-kokoro cjk auto        # or: kokoro cjk skip
-kokoro cjk han ja      # or: kokoro cjk han zh
-```
-
-## Features
-
-### Speaking Modes
-The agent is asked (by the plugin's rule) to end replies with a spoken summary:
+In Antigravity, the agent is asked (by the plugin's rule) to end replies with a spoken summary:
 
 ```
 <speak>One to three plain sentences ...</speak>
@@ -71,20 +66,81 @@ The agent is asked (by the plugin's rule) to end replies with a spoken summary:
 
 The Antigravity hook automatically **skips subagent turns**, **deduplicates consecutive identical replies**, and **exits early when muted**.
 
-### Menu Bar Icon
+### 4. CLI & Scriptable Automation
+Use the `lorikeet` command from any shell, hook, shortcut, or agent workflow (see [`lorikeet` Command](#lorikeet-command) below).
+
+### 5. EPUB & PDF Audiobooks
+Convert books and documents into per-chapter MP3 audiobooks with optional companion visuals PDFs (see [EPUB to Audiobook CLI](#epub-to-audiobook-cli) and [PDF to Audiobook CLI](#pdf-to-audiobook-cli)).
+
+## Install
+
+Requirements: macOS, [uv](https://docs.astral.sh/uv/), internet for the first run (model and voices, ~400 MB).
+
+```bash
+./deploy/install.sh
+```
+
+This will:
+1. Copy the runtime to `~/.local/share/lorikeet/` (own Python 3.12 venv, off any external drive).
+2. Download the model and all voices once.
+3. Install and start two LaunchAgents: `com.user.lorikeet-tts` (the service) and `com.user.lorikeet-menubar` (the menu bar icon).
+4. Install the Antigravity plugin at `~/.gemini/config/plugins/lorikeet/`.
+5. Install the **Speak with Lorikeet** Quick Action Service at `~/Library/Services/Speak with Lorikeet.workflow`.
+6. Put the `lorikeet` command at `~/.local/bin/lorikeet`.
+
+Re-run `./deploy/install.sh` after editing any file in this repo to redeploy. The model takes ~10 s to load after (re)start.
+
+### Packaged macOS App (`Lorikeet.app` / `.dmg`)
+
+Build a self-contained drag-and-drop bundle (includes `src/lorikeet/`, `deploy/plugin/`, `extension/`, `AppIcon.icns`, and a relocatable embedded Python; downloads model weights on first launch into `~/Library/Application Support/Lorikeet/hf_cache`):
+
+```bash
+deploy/build_app.sh
+```
+
+This outputs `dist/Lorikeet.app`, `dist/Lorikeet.dmg`, and `dist/lorikeet-extension.zip`. Drag `Lorikeet.app` into `/Applications`. Inside **Settings… → Integrations**, you can copy/rotate the API token, reveal the bundled Chrome `extension/` folder, and install the Antigravity plugin. See [docs/MACOS_PACKAGING.md](docs/MACOS_PACKAGING.md) for architecture details.
+
+### Optional: Japanese & Mandarin Chinese (CJK)
+
+Install the optional `cjk` extras to enable native Japanese (`j`) and Mandarin Chinese (`z`) playback (otherwise Lorikeet falls back to speaking `"Japanese text"` / `"Chinese text"` once per span, or skips them in `skip` mode).
+
+> **Japanese requires an extra dictionary download (~526 MB):** installing `misaki[ja]` does **not** bundle the MeCab/UniDic dictionary (`unidic/dicdir/mecabrc`). Run `python -m unidic download` once per environment after installing the extra.
+
+```bash
+# Project venv:
+uv sync --extra cjk
+uv run python -m unidic download
+
+# Packaged Lorikeet.app:
+PYTHONHOME="/Applications/Lorikeet.app/Contents/Resources/python" \
+PYTHONPATH="/Applications/Lorikeet.app/Contents/Resources/venv/lib/python3.12/site-packages" \
+  "/Applications/Lorikeet.app/Contents/Resources/venv/bin/python3" -m unidic download
+```
+
+Then restart the service / `Lorikeet.app`. Toggle **CJK text** (`Auto` / `Skip`) and **Han / Kanji** (`Japanese` / `Chinese`) in **Settings → General**, or via:
+
+```bash
+lorikeet cjk auto        # or: lorikeet cjk skip
+lorikeet cjk han ja      # or: lorikeet cjk han zh
+```
+
+## Features
+
+### Menu Bar Icon & Settings
+The menu bar shows the official monochrome **Lorikeet** template icon (automatically adapts to light/dark mode; dims with a slash when muted) and a live queue count badge.
+
 Click it for:
-- **Status** (`voice · speed · speaking/paused/auto-muted`) + live queue count badge next to the icon.
-- **Mute** (stops playback immediately and suppresses new replies).
-- **Auto-mute** submenu: **Screen lock** *(on by default)*, **Active microphone (calls)** *(opt-in)*, **Focus / Do Not Disturb** *(opt-in)*. Auto-mute reasons are runtime-only and never overwrite your saved manual mute preference.
-- **What to speak** (`Summary only` / `Whole reply`).
-- **Speed** (`1×`–`2×`, plus **Speed up** / **Slow down** by `±0.25×`, clamped `0.5–2.5×`).
-- **Voice** (28 American & British English voices).
-- **Menu bar icon** (10 SF Symbol choices).
-- **Hotkeys** submenu: click any action to rebind its shortcut live (`Esc` cancels, `⌫` clears), or **Reset to defaults**.
-- **Speak clipboard** & **Interrupt playback for selection** toggle.
-- **Pause / Resume**, **Skip queued** (drops backlog, keeps current sentence playing), **Stop speaking** (stops + clears queue).
-- **Replay last** & **Recent replies** (last 10 spoken replies).
-- **Restart service** & **Quit menu icon**.
+- **Status** (`voice · speed · speaking/paused/auto-muted`).
+- **Mute** (stops playback immediately and suppresses new speech).
+- **Speak clipboard** & playback controls (**Pause / Resume**, **Skip queued**, **Stop speaking**).
+- **Replay last** & **Recent replies** (last 10 spoken items).
+- **Settings…** — tabbed native window with:
+  - **General:** mode (`Summary only` / `Whole reply`), voice picker + preview, speed slider/presets (`0.25×`–`3×`), CJK options, interrupt-on-selection toggle, and **Launch at Login**.
+  - **Hotkeys:** live shortcut recorder (`Esc` cancels, `⌫` clears) and **Reset to defaults**.
+  - **Auto-mute:** **Screen lock** *(on by default)*, **Active microphone (calls)** *(opt-in)*, and **Focus / Do Not Disturb** *(opt-in)*. Runtime-only and never overwrites manual mute.
+  - **Pronunciations:** manage custom word mappings, toggle built-in normalization rules, and live preview.
+  - **Integrations:** API token copy/rotate, reveal Chrome extension folder, and install the Antigravity plugin.
+- **Restart service** & **Quit Lorikeet**.
 
 ### Default Global Hotkeys
 All enabled shortcuts use Carbon `RegisterEventHotKey` — **no Accessibility permissions required**:
@@ -97,95 +153,69 @@ All enabled shortcuts use Carbon `RegisterEventHotKey` — **no Accessibility pe
 | Speed up (`+0.25×`) | `⌃⌥=` (`ctrl+opt+=`) |
 | Slow down (`-0.25×`) | `⌃⌥-` (`ctrl+opt+-`) |
 
-*Note: **Speak selection** (`⌃⌥R` default) is automatically enabled when running inside the packaged **`KokoroVoice.app`** bundle (Epic 16), where permission is scoped strictly to `KokoroVoice.app` instead of a shared `python3.12` binary. Grant permission in **System Settings → Privacy & Security → Device Control and Data Access** (or **Accessibility** on older macOS). Under the standalone `launchd` install, use **Speak clipboard** (`⌃⌥V`) or the **Speak with Kokoro** Quick Action Service instead.*
+*Note: **Speak selection** (`⌃⌥R` default) is enabled when running inside **`Lorikeet.app`**, where permission is scoped strictly to `Lorikeet.app` instead of a shared `python3.12` binary. Under the standalone `launchd` install, use **Speak clipboard** (`⌃⌥V`) or the **Speak with Lorikeet** Quick Action Service.*
 
 ### Per-Source Voices
-Assign distinct voices by origin in `~/.kokoro-tts/settings.json` (resolution precedence: explicit `voice` arg → `voice_sources[source]` → default `voice`):
+Assign distinct voices by origin in `~/.lorikeet/settings.json` (resolution precedence: explicit `voice` arg → `voice_sources[source]` → default `voice`):
 
 ```bash
-kokoro settings_set '{"voice_sources":{"reply":"af_heart","clipboard":"bm_george","cli":"am_adam"}}'
+lorikeet settings_set '{"voice_sources":{"reply":"af_heart","clipboard":"bm_george","cli":"am_adam","extension":"bf_emma"}}'
 ```
 
-Supported sources sent by built-in clients: `reply` (`speak_hook.py`), `selection` and `clipboard` (`menubar.py` / CLI), `cli` (`kokoro say`), and `extension` (Chrome extension).
-
-### Chrome Extension (Read Web Pages Aloud)
-The service also runs a loopback-only HTTP listener on `127.0.0.1:18765` (configurable via `KOKORO_HTTP_PORT`) secured with a Bearer token stored in `~/.kokoro-tts/token` (`0600`) and no permissive CORS headers.
-
-1. Open `chrome://extensions`, enable **Developer mode**, click **Load unpacked**, and select the `extension/` folder.
-2. Print your API token:
-   ```bash
-   kokoro token
-   ```
-3. Click the **Kokoro Voice** extension icon, paste the token, and click **Save & check** (status turns **Connected**).
-4. Right-click any page or selection and choose **Read selection with Kokoro** or **Read page with Kokoro**, or use the toolbar popup. Chrome respects the global mute switch.
-
-Rotate the token at any time (invalidating the old one after restart):
-```bash
-kokoro token --rotate
-```
-
-See [docs/CHROME_EXTENSION_INSTALL.md](docs/CHROME_EXTENSION_INSTALL.md) for the full Chrome setup and troubleshooting guide.
+Supported sources sent by built-in clients: `reply` (`speak_hook.py`), `selection` and `clipboard` (`menubar.py` / CLI), `cli` (`lorikeet say`), and `extension` (Chrome extension).
 
 ### Custom Pronunciation Dictionary
-Create/edit `~/.kokoro-tts/pronunciations.yaml` (shared by `server.py`, `epub2audio.py`, and `pdf2audio.py`):
+Create/edit `~/.lorikeet/pronunciations.yaml` (shared by `server.py`, `epub2audio.py`, and `pdf2audio.py`):
 
 ```bash
-kokoro pronounce edit
-kokoro pronounce disable kubectl
-kokoro pronounce enable kubectl
+lorikeet pronounce edit
+lorikeet pronounce disable kubectl
+lorikeet pronounce enable kubectl
 ```
 
 Supports plain whole-word entries (`nginx: engine x`) and toggleable built-in normalization rules (`roman_headings`, `references`, `version_numbers`, `units_and_ranges`, `commit_hashes`, and opt-in `citations`).
 
-### `kokoro` Command
+### `lorikeet` Command
 ```bash
-kokoro status | start | stop | restart | logs [n]
-kokoro mute | unmute
-kokoro skip | clear                  # skip = stop audio + clear queue; clear = drop backlog only
-kokoro pause | resume | toggle-pause
-kokoro history | replay [n]          # 1 = most recent reply
-kokoro mode summary|full
-kokoro voice <name>                  # e.g. af_heart, am_adam, bf_emma
-kokoro speed <0.5-2.5>
-kokoro say "text" | say --clipboard | say --stdin
-kokoro token [--rotate]
-kokoro pronounce edit | enable <word> | disable <word>
+lorikeet status | start | stop | restart | logs [n]
+lorikeet mute | unmute
+lorikeet skip | clear                  # skip = stop audio + clear queue; clear = drop backlog only
+lorikeet pause | resume | toggle-pause
+lorikeet history | replay [n]          # 1 = most recent item
+lorikeet mode summary|full
+lorikeet voice <name>                  # e.g. af_heart, am_adam, bf_emma
+lorikeet speed <0.25-3.0>
+lorikeet say "text" | say --clipboard | say --stdin
+lorikeet token [--rotate]
+lorikeet cjk auto|skip | cjk han ja|zh
+lorikeet pronounce edit | enable <word> | disable <word>
 ```
 
 Low-level access (any socket command, see [docs/DESIGN.md](docs/DESIGN.md)):
 ```bash
-PYTHONPATH=~/.local/share/kokoro-tts ~/.local/share/kokoro-tts/.venv/bin/python -m kokoro_voice.kokoro_client queue
-PYTHONPATH=~/.local/share/kokoro-tts ~/.local/share/kokoro-tts/.venv/bin/python -m kokoro_voice.kokoro_client settings_set '{"mode":"full"}'
-PYTHONPATH=~/.local/share/kokoro-tts ~/.local/share/kokoro-tts/.venv/bin/python -m kokoro_voice.kokoro_client auto_mute_set '{"reason":"screen_lock","active":false}'
+PYTHONPATH=~/.local/share/lorikeet ~/.local/share/lorikeet/.venv/bin/python -m lorikeet.controllers.lorikeet_client queue
+PYTHONPATH=~/.local/share/lorikeet ~/.local/share/lorikeet/.venv/bin/python -m lorikeet.controllers.lorikeet_client settings_set '{"mode":"full"}'
+PYTHONPATH=~/.local/share/lorikeet ~/.local/share/lorikeet/.venv/bin/python -m lorikeet.controllers.lorikeet_client auto_mute_set '{"reason":"screen_lock","active":false}'
 ```
 
 ### Turn It Off
-- Toggle the **Kokoro Voice** plugin in Antigravity's Customizations page, or
-- `kokoro mute` (or `⌃⌥M`), or
-- `kokoro stop` (stops the service; the hook then stays silent).
-
-## Packaged macOS App (`KokoroVoice.app` / `.dmg`)
-
-Build a self-contained drag-and-drop bundle (includes `src/kokoro_voice/`, `deploy/plugin/`, `extension/`, `AppIcon.icns`, and a relocatable embedded Python; downloads `Kokoro-82M` weights on first launch into `~/Library/Application Support/KokoroVoice/hf_cache`):
-
-```bash
-deploy/build_app.sh
-```
-
-This outputs `dist/KokoroVoice.app` and `dist/KokoroVoice.dmg`. Drag `KokoroVoice.app` into `/Applications`. Inside **Settings… → Integrations**, you can copy/rotate the API token, reveal the bundled Chrome `extension/` folder, and install the Antigravity plugin. See [docs/MACOS_PACKAGING.md](docs/MACOS_PACKAGING.md) for architecture details.
+- `lorikeet mute` (or `⌃⌥M`), or
+- `lorikeet stop` (stops the service; all integrations stay silent), or
+- Toggle the **Lorikeet** plugin in Antigravity's Customizations page if you only want to pause agent replies.
 
 ## Permissions & macOS System Settings
 
-**Short answer:** Everything enabled by default in the `launchd` install runs with **no special macOS permissions** (no Accessibility, no Microphone recording, no Screen Recording, no Input Monitoring). When running **`KokoroVoice.app`**, **Speak selection** is enabled and needs **Device Control and Data Access** (macOS 26 Tahoe) / **Accessibility** (older macOS) granted to `KokoroVoice.app` only.
+**Short answer:** Everything enabled by default in the `launchd` install runs with **no special macOS permissions** (no Accessibility, no Microphone recording, no Screen Recording, no Input Monitoring). When running **`Lorikeet.app`**, **Speak selection** is enabled and needs **Device Control and Data Access** (macOS 26 Tahoe) / **Accessibility** (older macOS) granted to `Lorikeet.app` only.
 
-See [docs/PERMISSIONS_AND_SETTINGS.md](docs/PERMISSIONS_AND_SETTINGS.md) for the complete permission matrix, exact **System Settings** paths to check (Login Items, Sound, Keyboard Services, Notifications, optional Full Disk Access for Focus/DND auto-mute), and the step-by-step verification checklist.
+See [docs/PERMISSIONS_AND_SETTINGS.md](docs/PERMISSIONS_AND_SETTINGS.md) for the complete permission matrix, exact **System Settings** paths to check, and the step-by-step verification checklist.
 
 ## How It Works
 
 ```
-Antigravity Stop hook → speak_hook.py → reply over ~/.kokoro-tts/kokoro.sock → queue → Kokoro → afplay
-                                            ↑
-                     menu bar app / global hotkeys / kokoro CLI (same socket commands)
+Any app (hotkeys / Quick Action) ─┐
+Chrome extension (127.0.0.1 HTTP) ┼─→ ~/.lorikeet/lorikeet.sock → queue → local TTS engine (Kokoro-82M) → afplay
+Coding agents (e.g. Antigravity)  ┤
+lorikeet CLI                      ┘
 ```
 
 Details in [docs/DESIGN.md](docs/DESIGN.md). Requirements in [docs/PRD.md](docs/PRD.md). Roadmap in [roadmap/PRIORITY.md](roadmap/PRIORITY.md).
@@ -194,32 +224,35 @@ Details in [docs/DESIGN.md](docs/DESIGN.md). Requirements in [docs/PRD.md](docs/
 
 | Path | Purpose |
 |---|---|
-| `src/kokoro_voice/models/settings.py` | Service settings persistence (`settings.json`), voice catalog, speed clamping, and `resolve_voice()` |
-| `src/kokoro_voice/models/prefs.py` | Menu-bar UI preferences persistence (`menubar.json`) |
-| `src/kokoro_voice/models/text_processing.py` | Markdown cleaning, chunk splitting, `pick_text()`, and history previews |
-| `src/kokoro_voice/models/pronunciations/` | Pronunciations subpackage: `loader.py` (YAML parsing, mtime cache, merge), `writer.py` (comment-preserving CRUD), and `rules/` (one file per built-in rule: `roman_headings`, `references`, `version_numbers`, `units_and_ranges`, `commit_hashes`, `citations`) |
-| `src/kokoro_voice/views/settings_window.py` | Tabbed native AppKit Settings window (General, Hotkeys, Auto-mute, Pronunciations with live preview & Edit menu) |
-| `src/kokoro_voice/views/hotkey_recorder.py` | AppKit local key-monitor UI for live shortcut rebinding |
-| `src/kokoro_voice/views/menu_icon.py` | SF Symbol status-item icon rendering |
-| `src/kokoro_voice/controllers/server.py` | Service: model, FIFO queue engine, pause/resume, history/replay, per-source voices, runtime auto-mute, Unix-socket & loopback HTTP servers |
-| `src/kokoro_voice/controllers/menubar.py` | Menu bar controller (`rumps` + badge, hotkeys, auto-mute watchers, Settings wiring) |
-| `src/kokoro_voice/controllers/kokoro_client.py` | Socket client shared by hook, menu bar, and CLI |
-| `src/kokoro_voice/controllers/speak_hook.py` | Antigravity `Stop` hook: skips muted/subagent/duplicate turns and sends the reply |
-| `src/kokoro_voice/controllers/hotkeys.py` | Global macOS hotkey manager (Carbon `RegisterEventHotKey`) |
-| `src/kokoro_voice/controllers/selection.py` | Clipboard reader & Accessibility-guarded selection capture |
-| `src/kokoro_voice/controllers/context_mute.py` | Effective mute state + screen lock, CoreAudio mic, and Focus/DND watchers |
-| `src/kokoro_voice/{server,menubar,speak_hook}.py` | Thin compatibility shims for launchd and Antigravity hook entrypoints |
+| `src/lorikeet/models/settings.py` | Service settings persistence (`settings.json`), voice catalog, speed clamping, and `resolve_voice()` |
+| `src/lorikeet/models/prefs.py` | Menu-bar UI preferences persistence (`menubar.json`) |
+| `src/lorikeet/models/text_processing.py` | Markdown cleaning, chunk splitting, `pick_text()`, and history previews |
+| `src/lorikeet/models/pronunciations/` | Pronunciations subpackage: `loader.py` (YAML parsing, mtime cache, merge), `writer.py` (comment-preserving CRUD), and `rules/` (one file per built-in rule) |
+| `src/lorikeet/views/settings_window.py` | Tabbed native AppKit Settings window (General, Hotkeys, Auto-mute, Pronunciations, Integrations) |
+| `src/lorikeet/views/hotkey_recorder.py` | AppKit local key-monitor UI for live shortcut rebinding |
+| `src/lorikeet/views/menu_icon.py` | Official Lorikeet monochrome menu bar template icon rendering |
+| `src/lorikeet/assets/` | Bundled menu bar template PNG icons (`@1x` / `@2x`) |
+| `src/lorikeet/controllers/server.py` | Service: TTS engine, FIFO queue, pause/resume, history/replay, per-source voices, runtime auto-mute, Unix-socket & loopback HTTP servers |
+| `src/lorikeet/controllers/menubar.py` | Menu bar controller (`rumps` + badge, hotkeys, auto-mute watchers, Settings wiring) |
+| `src/lorikeet/controllers/lorikeet_client.py` | Socket client shared by integrations, menu bar, and CLI |
+| `src/lorikeet/controllers/speak_hook.py` | Antigravity `Stop` hook: skips muted/subagent/duplicate turns and sends the reply |
+| `src/lorikeet/controllers/hotkeys.py` | Global macOS hotkey manager (Carbon `RegisterEventHotKey`) |
+| `src/lorikeet/controllers/selection.py` | Clipboard reader & Accessibility-guarded selection capture |
+| `src/lorikeet/controllers/context_mute.py` | Effective mute state + screen lock, CoreAudio mic, and Focus/DND watchers |
+| `src/lorikeet/{server,menubar,speak_hook}.py` | Thin compatibility shims for launchd and hook entrypoints |
 | `tools/audiobooks/epub2audio.py` | CLI tool to convert an EPUB into per-chapter MP3 audiobooks |
 | `tools/audiobooks/pdf2audio.py` | CLI tool to convert a PDF into per-chapter MP3 audiobooks |
 | `tools/audiobooks/companion_pdf.py` | Companion Visuals PDF generator (figures, graphs, and tables) |
 | `tools/audiobooks/batch_convert.py` | Batch-convert a folder of EPUBs and PDFs to MP3 audiobooks |
 | `deploy/homeserver_audiobook.sh` | Offload EPUB/PDF conversion to `homeserver` over SSH |
+| `deploy/assets/` | Official `AppIcon.icns`, `AppIcon.png`, and menu bar template icons |
 | `deploy/install.sh` | Installer / redeployer |
-| `deploy/kokoro` | The `kokoro` control command |
+| `deploy/build_app.sh` | Relocatable `Lorikeet.app` / `.dmg` / Chrome extension zip builder |
+| `deploy/lorikeet` | The `lorikeet` control command |
 | `deploy/*.plist` | LaunchAgent definitions |
 | `deploy/plugin/` | Antigravity plugin (manifest, hook config, rule) |
-| `deploy/services/` | macOS Quick Action (`Speak with Kokoro.workflow`) |
-| `extension/` | Manifest V3 Chrome extension (popup, context menus, article extractor) |
+| `deploy/services/` | macOS Quick Action (`Speak with Lorikeet.workflow`) |
+| `extension/` | Manifest V3 Chrome extension (popup, context menus, article extractor, icons) |
 | `tests/` | `pytest` unit and mocked engine/socket integration test suite |
 | `docs/` | PRD, design, permissions guide, packaging & extension plans |
 
@@ -227,22 +260,22 @@ Details in [docs/DESIGN.md](docs/DESIGN.md). Requirements in [docs/PRD.md](docs/
 
 | Path | What |
 |---|---|
-| `~/.local/share/kokoro-tts/` | Deployed runtime and venv |
-| `~/.kokoro-tts/settings.json` | Voice, `voice_sources`, speed, mode, manual mute |
-| `~/.kokoro-tts/menubar.json` | Menu bar icon, hotkey bindings, auto-mute toggles, selection interrupt preference |
-| `~/.kokoro-tts/pronunciations.yaml` | Custom pronunciation dictionary (optional) |
-| `~/.kokoro-tts/last_reply_hash` | Hash of last spoken reply (for deduplication) |
-| `~/.kokoro-tts/kokoro.sock` | Service socket (`0600`, exists while the service runs) |
-| `~/.kokoro-tts/token` | Bearer token (`0600`) for the loopback HTTP listener / Chrome extension |
-| `~/Library/LaunchAgents/com.user.kokoro-{tts,menubar}.plist` | Login services |
-| `~/Library/Logs/kokoro-tts.log`, `kokoro-menubar.log` | Logs |
-| `~/Library/Services/Speak with Kokoro.workflow` | macOS Quick Action Service |
-| `~/.gemini/config/plugins/kokoro-voice/` | Antigravity plugin |
-| `~/.local/bin/kokoro` | CLI symlink |
+| `~/.local/share/lorikeet/` | Deployed runtime and venv |
+| `~/.lorikeet/settings.json` | Voice, `voice_sources`, speed, mode, manual mute, CJK options |
+| `~/.lorikeet/menubar.json` | Hotkey bindings, auto-mute toggles, selection interrupt preference |
+| `~/.lorikeet/pronunciations.yaml` | Custom pronunciation dictionary (optional) |
+| `~/.lorikeet/last_reply_hash` | Hash of last spoken reply (for deduplication) |
+| `~/.lorikeet/lorikeet.sock` | Service socket (`0600`, exists while the service runs) |
+| `~/.lorikeet/token` | Bearer token (`0600`) for the loopback HTTP listener / Chrome extension |
+| `~/Library/LaunchAgents/com.user.lorikeet-{tts,menubar}.plist` | Login services |
+| `~/Library/Logs/lorikeet.log`, `lorikeet-menubar.log` | Logs |
+| `~/Library/Services/Speak with Lorikeet.workflow` | macOS Quick Action Service |
+| `~/.gemini/config/plugins/lorikeet/` | Antigravity plugin |
+| `~/.local/bin/lorikeet` | CLI symlink |
 
 ## EPUB to Audiobook CLI
 
-Convert any `.epub` into per-chapter `.mp3` files (with ID3 title/album/artist/track tags and embedded cover art) using local Kokoro-82M and `ffmpeg`:
+Convert any `.epub` into per-chapter `.mp3` files (with ID3 title/album/artist/track tags and embedded cover art) using the local TTS model and `ffmpeg`:
 
 ```bash
 # Inspect detected chapters and estimated duration
@@ -323,26 +356,27 @@ See [docs/PERMISSIONS_AND_SETTINGS.md](docs/PERMISSIONS_AND_SETTINGS.md#3-how-to
 ## Uninstall
 
 ```bash
-launchctl bootout gui/$(id -u)/com.user.kokoro-tts
-launchctl bootout gui/$(id -u)/com.user.kokoro-menubar
-rm ~/Library/LaunchAgents/com.user.kokoro-{tts,menubar}.plist
-rm -rf ~/.local/share/kokoro-tts ~/.kokoro-tts ~/.local/bin/kokoro
-rm -rf "$HOME/Library/Services/Speak with Kokoro.workflow"
-rm -rf ~/.gemini/config/plugins/kokoro-voice   # or uninstall from Customizations
+launchctl bootout gui/$(id -u)/com.user.lorikeet-tts
+launchctl bootout gui/$(id -u)/com.user.lorikeet-menubar
+rm ~/Library/LaunchAgents/com.user.lorikeet-{tts,menubar}.plist
+rm -rf ~/.local/share/lorikeet ~/.lorikeet ~/.local/bin/lorikeet
+rm -rf "$HOME/Library/Services/Speak with Lorikeet.workflow"
+rm -rf ~/.gemini/config/plugins/lorikeet   # or uninstall from Customizations
 ```
 
 ## Troubleshooting
 
 | Symptom | Fix |
 |---|---|
-| Nothing is spoken | `kokoro status`; check mute (icon shows a slash) or auto-mute status; `kokoro logs`. |
-| Service won't start | `kokoro logs`; reinstall with `./deploy/install.sh`. |
-| Icon missing | Hidden behind other icons or notch; `launchctl kickstart gui/$(id -u)/com.user.kokoro-menubar`. |
-| Hotkey won't register | Conflict with another app or macOS shortcut — rebind in menu bar **Hotkeys**. |
+| Nothing is spoken | `lorikeet status`; check mute (icon shows a slash) or auto-mute status; `lorikeet logs`. |
+| Service won't start | `lorikeet logs`; reinstall with `./deploy/install.sh`. |
+| Icon missing | Hidden behind other icons or notch; `launchctl kickstart gui/$(id -u)/com.user.lorikeet-menubar`. |
+| Hotkey won't register | Conflict with another app or macOS shortcut — rebind in **Settings → Hotkeys**. |
 | Focus auto-mute doesn't trigger | Optional `Full Disk Access` may be needed for `~/Library/DoNotDisturb/DB/Assertions.json`. |
-| Too much backlog | `kokoro skip` (stop + clear) or `kokoro clear` (drop queued only). |
-| Odd pronunciation of rare words | Add an entry via `kokoro pronounce edit`, or optional: `brew install espeak-ng`. |
+| Too much backlog | `lorikeet skip` (stop + clear) or `lorikeet clear` (drop queued only). |
+| Odd pronunciation of rare words | Add an entry via `lorikeet pronounce edit`, or optional: `brew install espeak-ng`. |
 
 ## Security Note
 
-The service listens only on a Unix socket (`~/.kokoro-tts/kokoro.sock`, permissions `0600`). Only your user account can talk to it; there is no network port, so web pages and other users cannot reach it.
+- **Unix socket:** `~/.lorikeet/lorikeet.sock` uses `0600` permissions so only your local user account can connect.
+- **Loopback HTTP API:** binds exclusively to `127.0.0.1` (default port `18765`, never exposed to the LAN), requires a `0600` Bearer token (`~/.lorikeet/token`), and sends no permissive CORS headers.

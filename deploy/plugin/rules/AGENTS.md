@@ -1,6 +1,6 @@
-# Kokoro Voice: spoken replies
+# Lorikeet: spoken replies
 
-The `kokoro-voice` plugin is enabled: your final reply of each turn is read aloud to the user (as a summary or in full, depending on their preference).
+The `lorikeet` plugin is enabled: your final reply of each turn is read aloud to the user (as a summary or in full, depending on their preference).
 
 When you finish a turn, end your final reply with a short spoken summary inside a `<speak>` tag:
 

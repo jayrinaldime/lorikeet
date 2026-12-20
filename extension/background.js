@@ -1,6 +1,6 @@
 const DEFAULT_PORT = 18765;
-const MENU_SELECTION = "kokoro-read-selection";
-const MENU_PAGE = "kokoro-read-page";
+const MENU_SELECTION = "lorikeet-read-selection";
+const MENU_PAGE = "lorikeet-read-page";
 
 const LOW_WATER_QUEUE_DEPTH = 2;
 const MAX_IDLE_SCROLLS = 3;
@@ -24,10 +24,10 @@ async function getConfig() {
   return { token, port };
 }
 
-async function kokoroRequest(path, { method = "GET", body = null } = {}) {
+async function lorikeetRequest(path, { method = "GET", body = null } = {}) {
   const { token, port } = await getConfig();
   if (!token) {
-    return { ok: false, status: 0, error: "Token not configured. Run: kokoro token" };
+    return { ok: false, status: 0, error: "Token not configured. Run: lorikeet token" };
   }
   const url = `http://127.0.0.1:${port}${path}`;
   const headers = { Authorization: `Bearer ${token}` };
@@ -76,7 +76,7 @@ async function extractFromTab(tabId, mode) {
   await ensureInjected(tabId);
   const results = await chrome.scripting.executeScript({
     target: { tabId },
-    func: (m) => globalThis.__kokoroExtract(m),
+    func: (m) => globalThis.__lorikeetExtract(m),
     args: [mode],
   });
   const first = results && results[0];
@@ -88,8 +88,8 @@ async function applyHighlight(tabId, itemId, text) {
     await chrome.scripting.executeScript({
       target: { tabId },
       func: (id, t) => {
-        if (typeof globalThis.__kokoroHighlight === "function") {
-          return globalThis.__kokoroHighlight(id, t);
+        if (typeof globalThis.__lorikeetHighlight === "function") {
+          return globalThis.__lorikeetHighlight(id, t);
         }
         return null;
       },
@@ -105,8 +105,8 @@ async function clearTabHighlight(tabId) {
     await chrome.scripting.executeScript({
       target: { tabId },
       func: () => {
-        if (typeof globalThis.__kokoroClearHighlight === "function") {
-          globalThis.__kokoroClearHighlight();
+        if (typeof globalThis.__lorikeetClearHighlight === "function") {
+          globalThis.__lorikeetClearHighlight();
         }
       },
     });
@@ -119,7 +119,7 @@ async function scrollTabAndWait(tabId) {
   const results = await chrome.scripting.executeScript({
     target: { tabId },
     func: (timeoutMs, debounceMs) =>
-      globalThis.__kokoroScrollAndWait(timeoutMs, debounceMs),
+      globalThis.__lorikeetScrollAndWait(timeoutMs, debounceMs),
     args: [SCROLL_WAIT_MS, SCROLL_DEBOUNCE_MS],
   });
   return results && results[0]?.result
@@ -158,7 +158,7 @@ async function runAutoScrollSession(tabId) {
     stopSession(tabId, "replaced");
   }
 
-  const health = await kokoroRequest("/health");
+  const health = await lorikeetRequest("/health");
   if (!health.ok) {
     return health;
   }
@@ -205,7 +205,7 @@ async function runAutoScrollSession(tabId) {
       const text = item.text.trim();
       if (!text) continue;
 
-      const resp = await kokoroRequest("/speak", {
+      const resp = await lorikeetRequest("/speak", {
         method: "POST",
         body: { text, source: "extension", item_id: item.id },
       });
@@ -253,7 +253,7 @@ async function runAutoScrollSession(tabId) {
         await sleep(POLL_INTERVAL_MS);
         if (session.cancelled) break;
 
-        const h = await kokoroRequest("/health");
+        const h = await lorikeetRequest("/health");
         if (!h.ok) {
           session.state = "offline";
           break;
@@ -353,8 +353,8 @@ async function speakFromTab(tabId, mode, fallbackText = "") {
       error: mode === "selection" ? "No text selected." : "No readable text found.",
     };
   }
-  // Omit `force` so Kokoro respects the global mute switch.
-  return kokoroRequest("/speak", {
+  // Omit `force` so Lorikeet respects the global mute switch.
+  return lorikeetRequest("/speak", {
     method: "POST",
     body: { text, source: "extension" },
   });
@@ -378,12 +378,12 @@ chrome.runtime.onInstalled.addListener(() => {
   chrome.contextMenus.removeAll(() => {
     chrome.contextMenus.create({
       id: MENU_SELECTION,
-      title: "Read selection with Kokoro",
+      title: "Read selection with Lorikeet",
       contexts: ["selection"],
     });
     chrome.contextMenus.create({
       id: MENU_PAGE,
-      title: "Read page with Kokoro",
+      title: "Read page with Lorikeet",
       contexts: ["page", "selection"],
     });
   });
@@ -400,7 +400,7 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   (async () => {
     if (message?.type === "checkHealth") {
-      sendResponse(await kokoroRequest("/health"));
+      sendResponse(await lorikeetRequest("/health"));
       return;
     }
     if (message?.type === "getSessionStatus") {

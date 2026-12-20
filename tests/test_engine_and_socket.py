@@ -7,8 +7,8 @@ import time
 
 import pytest
 
-from kokoro_voice import server
-from kokoro_voice.controllers import kokoro_client
+from lorikeet import server
+from lorikeet.controllers import lorikeet_client
 
 
 class FakePlayer:
@@ -268,7 +268,7 @@ def test_temp_unix_socket_roundtrip(tmp_path, monkeypatch, clean_engine):
     # macOS limits AF_UNIX socket paths to 104 bytes, so use a short temp dir.
     with tempfile.TemporaryDirectory(dir="/tmp", prefix="kt_") as sock_dir:
         sock_path = Path(sock_dir) / "k.sock"
-        monkeypatch.setattr(kokoro_client, "SOCKET_PATH", str(sock_path))
+        monkeypatch.setattr(lorikeet_client, "SOCKET_PATH", str(sock_path))
 
         srv = server.bind(sock_path)
         t = threading.Thread(target=srv.serve_forever, daemon=True)
@@ -278,23 +278,23 @@ def test_temp_unix_socket_roundtrip(tmp_path, monkeypatch, clean_engine):
             mode = stat.S_IMODE(sock_path.stat().st_mode)
             assert mode == 0o600
 
-            assert kokoro_client.call("health")["ok"] is True
-            s = kokoro_client.call("settings_set", voice="bf_emma", speed=1.5)
+            assert lorikeet_client.call("health")["ok"] is True
+            s = lorikeet_client.call("settings_set", voice="bf_emma", speed=1.5)
             assert s["voice"] == "bf_emma"
             assert s["speed"] == 1.5
 
-            q = kokoro_client.call(
+            q = lorikeet_client.call(
                 "speak", text="Hello from the socket integration test."
             )
             assert q["status"] == "queued"
-            assert kokoro_client.call("queue")["pending_chunks"] == 1
+            assert lorikeet_client.call("queue")["pending_chunks"] == 1
 
-            stopped = kokoro_client.call("stop")
+            stopped = lorikeet_client.call("stop")
             assert stopped["status"] == "stopped"
-            assert kokoro_client.call("queue")["pending_chunks"] == 0
+            assert lorikeet_client.call("queue")["pending_chunks"] == 0
 
-            with pytest.raises(kokoro_client.ServiceError):
-                kokoro_client.call("unknown_cmd")
+            with pytest.raises(lorikeet_client.ServiceError):
+                lorikeet_client.call("unknown_cmd")
         finally:
             srv.shutdown()
             srv.server_close()

@@ -12,7 +12,7 @@ _ROOT_SRC = Path(__file__).resolve().parents[3] / "src"
 if _ROOT_SRC.is_dir() and str(_ROOT_SRC) not in sys.path:
     sys.path.insert(0, str(_ROOT_SRC))
 try:
-    from kokoro_voice.models.settings import ALL_VOICES, VOICES
+    from lorikeet.models.settings import ALL_VOICES, VOICES
 except ImportError:
     from settings import ALL_VOICES, VOICES
 

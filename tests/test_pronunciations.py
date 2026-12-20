@@ -7,8 +7,8 @@ import epub2audio
 import pdf2audio
 import pytest
 
-from kokoro_voice import server
-from kokoro_voice.models import pronunciations
+from lorikeet import server
+from lorikeet.models import pronunciations
 
 
 @pytest.fixture(autouse=True)
@@ -42,7 +42,7 @@ nginx: engine x
 
     entries, rules = pronunciations.load_dictionary(global_path=dict_file)
     assert entries == {"kubectl": "cube c t l", "nginx": "engine x"}
-    assert "Kokoro" not in entries
+    assert "Lorikeet" not in entries
     assert rules["roman_headings"] is True
     assert rules["citations"] is False
 

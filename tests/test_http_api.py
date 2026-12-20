@@ -4,12 +4,12 @@ import stat
 
 import pytest
 
-from kokoro_voice import server
+from lorikeet import server
 
 
 @pytest.fixture
 def http_env(tmp_path, monkeypatch):
-    """Spin up Kokoro's loopback HTTP server on an ephemeral port with isolated settings."""
+    """Spin up Lorikeet's loopback HTTP server on an ephemeral port with isolated settings."""
     settings_path = tmp_path / "settings.json"
     token_path = tmp_path / "token"
     monkeypatch.setattr(server, "SETTINGS_PATH", settings_path)

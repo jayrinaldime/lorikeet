@@ -86,7 +86,7 @@ async function checkHealth() {
 
 async function triggerRead(type) {
   setBusy(true);
-  setMessage("Sending to Kokoro…");
+  setMessage("Sending to Lorikeet…");
   try {
     const payload =
       type === "readPage"
@@ -102,7 +102,7 @@ async function triggerRead(type) {
     }
     const status = res.data?.status;
     if (status === "muted") {
-      setMessage("Kokoro is muted — nothing spoken.");
+      setMessage("Lorikeet is muted — nothing spoken.");
     } else if (status === "streaming") {
       const count = res.data?.itemsSent ?? 0;
       btnStop.hidden = false;

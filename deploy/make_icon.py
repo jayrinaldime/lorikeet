@@ -78,7 +78,7 @@ def render_icon_png(px: int, out_path: Path) -> None:
 
     # Crisp white SF Symbol with cutout caption lines matching the menu bar icon.
     base = NSImage.imageWithSystemSymbolName_accessibilityDescription_(
-        SYMBOL_NAME, "KokoroVoice"
+        SYMBOL_NAME, "Lorikeet"
     )
     if base is None:
         raise RuntimeError(f"SF Symbol not found: {SYMBOL_NAME}")
@@ -116,7 +116,7 @@ def render_icon_png(px: int, out_path: Path) -> None:
 
 def build_icns(dest: Path) -> Path:
     dest.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="kokoro-icon-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="lorikeet-icon-") as tmp:
         iconset = Path(tmp) / "AppIcon.iconset"
         iconset.mkdir()
         for size in ICONSET_SIZES:

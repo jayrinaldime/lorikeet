@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-from kokoro_voice.controllers.hotkeys import (
+from lorikeet.controllers.hotkeys import (
     _HOTKEY_SIGNATURE,
     CMD_KEY,
     CONTROL_KEY,

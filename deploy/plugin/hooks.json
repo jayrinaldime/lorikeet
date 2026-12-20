@@ -1,9 +1,9 @@
 {
-  "kokoro-voice": {
+  "lorikeet": {
     "Stop": [
       {
         "type": "command",
-        "command": "PYTHONPATH=__HOME__/.local/share/kokoro-tts __HOME__/.local/share/kokoro-tts/.venv/bin/python -m kokoro_voice.speak_hook",
+        "command": "PYTHONPATH=__HOME__/.local/share/lorikeet __HOME__/.local/share/lorikeet/.venv/bin/python -m lorikeet.speak_hook",
         "timeout": 5
       }
     ]

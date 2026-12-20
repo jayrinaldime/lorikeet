@@ -1,4 +1,4 @@
-# Kokoro Voice — Workspace Instructions (`GEMINI.md`)
+# Lorikeet — Workspace Instructions (`GEMINI.md`)
 
 Follow this checklist whenever implementing an epic from [`epics/`](epics/README.md).
 
@@ -8,9 +8,9 @@ Follow this checklist whenever implementing an epic from [`epics/`](epics/README
 
 ## 2. Implement
 - Keep changes minimal and scoped to the epic's stories.
-- Reuse existing MVC packages and conventions (`src/kokoro_voice/models/`, `src/kokoro_voice/views/`, `src/kokoro_voice/controllers/`, `deploy/kokoro`; top-level `src/kokoro_voice/*.py` files are thin compatibility shims).
-- Put each built-in pronunciation rule in its own file under `src/kokoro_voice/models/pronunciations/rules/`.
-- `deploy/install.sh` copies the entire `src/kokoro_voice/` package directory into `~/.local/share/kokoro-tts/kokoro_voice/`.
+- Reuse existing MVC packages and conventions (`src/lorikeet/models/`, `src/lorikeet/views/`, `src/lorikeet/controllers/`, `deploy/lorikeet`; top-level `src/lorikeet/*.py` files are thin compatibility shims).
+- Put each built-in pronunciation rule in its own file under `src/lorikeet/models/pronunciations/rules/`.
+- `deploy/install.sh` copies the entire `src/lorikeet/` package directory into `~/.local/share/lorikeet/lorikeet/`.
 
 ## 3. Format & Syntax Check (Before Tests)
 Always run formatting/lint checks and Python compilation **before** running unit tests:

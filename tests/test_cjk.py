@@ -3,9 +3,9 @@ import json
 import numpy as np
 import pytest
 
-from kokoro_voice import server
-from kokoro_voice.models import settings as settings_model
-from kokoro_voice.models.text_processing import segment_by_script, strip_cjk
+from lorikeet import server
+from lorikeet.models import settings as settings_model
+from lorikeet.models.text_processing import segment_by_script, strip_cjk
 
 
 @pytest.fixture
@@ -295,7 +295,7 @@ def test_missing_cjk_deps_warn_once_and_speak_placeholder(
 
 
 def test_menubar_cjk_constants():
-    from kokoro_voice.controllers import menubar
+    from lorikeet.controllers import menubar
 
     assert set(menubar.CJK_MODES.keys()) == {"auto", "skip"}
     assert set(menubar.CJK_HAN_DEFAULTS.keys()) == {"ja", "zh"}

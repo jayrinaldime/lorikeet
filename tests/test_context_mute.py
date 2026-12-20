@@ -1,8 +1,8 @@
 import json
 import time
 
-from kokoro_voice import server
-from kokoro_voice.controllers import context_mute
+from lorikeet import server
+from lorikeet.controllers import context_mute
 
 
 class TestEffectiveMuteState:

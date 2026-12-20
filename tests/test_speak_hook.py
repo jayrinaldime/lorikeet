@@ -3,7 +3,7 @@ import json
 import sys
 import types
 
-from kokoro_voice import speak_hook
+from lorikeet import speak_hook
 
 
 def _write_jsonl(path, rows):
@@ -76,9 +76,11 @@ def test_main_sends_reply_for_no_tool_call(tmp_path, monkeypatch):
     )
 
     calls = []
-    fake_client = types.ModuleType("kokoro_client")
+    fake_client = types.ModuleType("lorikeet_client")
     fake_client.call = lambda cmd, **kwargs: calls.append((cmd, kwargs))
-    monkeypatch.setitem(sys.modules, "kokoro_voice.controllers.kokoro_client", fake_client)
+    monkeypatch.setitem(
+        sys.modules, "lorikeet.controllers.lorikeet_client", fake_client
+    )
     monkeypatch.setattr(
         sys,
         "stdin",
@@ -105,9 +107,11 @@ def test_main_ignores_other_termination_reasons(tmp_path, monkeypatch):
     )
 
     calls = []
-    fake_client = types.ModuleType("kokoro_client")
+    fake_client = types.ModuleType("lorikeet_client")
     fake_client.call = lambda cmd, **kwargs: calls.append((cmd, kwargs))
-    monkeypatch.setitem(sys.modules, "kokoro_voice.controllers.kokoro_client", fake_client)
+    monkeypatch.setitem(
+        sys.modules, "lorikeet.controllers.lorikeet_client", fake_client
+    )
     monkeypatch.setattr(
         sys,
         "stdin",
@@ -156,9 +160,11 @@ def test_main_exits_early_when_muted(tmp_path, monkeypatch):
     )
 
     client_calls = []
-    fake_client = types.ModuleType("kokoro_client")
+    fake_client = types.ModuleType("lorikeet_client")
     fake_client.call = lambda cmd, **kwargs: client_calls.append((cmd, kwargs))
-    monkeypatch.setitem(sys.modules, "kokoro_voice.controllers.kokoro_client", fake_client)
+    monkeypatch.setitem(
+        sys.modules, "lorikeet.controllers.lorikeet_client", fake_client
+    )
 
     transcript = tmp_path / "transcript.jsonl"
     monkeypatch.setattr(
@@ -188,9 +194,11 @@ def test_main_deduplicates_consecutive_replies(tmp_path, monkeypatch):
     )
 
     calls = []
-    fake_client = types.ModuleType("kokoro_client")
+    fake_client = types.ModuleType("lorikeet_client")
     fake_client.call = lambda cmd, **kwargs: calls.append((cmd, kwargs))
-    monkeypatch.setitem(sys.modules, "kokoro_voice.controllers.kokoro_client", fake_client)
+    monkeypatch.setitem(
+        sys.modules, "lorikeet.controllers.lorikeet_client", fake_client
+    )
 
     # First trigger sends and stores hash
     monkeypatch.setattr(
@@ -262,9 +270,11 @@ def test_main_skips_subagent_turns(tmp_path, monkeypatch):
         )
 
     calls = []
-    fake_client = types.ModuleType("kokoro_client")
+    fake_client = types.ModuleType("lorikeet_client")
     fake_client.call = lambda cmd, **kwargs: calls.append((cmd, kwargs))
-    monkeypatch.setitem(sys.modules, "kokoro_voice.controllers.kokoro_client", fake_client)
+    monkeypatch.setitem(
+        sys.modules, "lorikeet.controllers.lorikeet_client", fake_client
+    )
 
     payloads = [
         {
@@ -305,9 +315,11 @@ def test_main_does_not_save_hash_if_socket_call_fails(tmp_path, monkeypatch):
     def _boom(*args, **kwargs):
         raise ConnectionRefusedError("down")
 
-    fake_client = types.ModuleType("kokoro_client")
+    fake_client = types.ModuleType("lorikeet_client")
     fake_client.call = _boom
-    monkeypatch.setitem(sys.modules, "kokoro_voice.controllers.kokoro_client", fake_client)
+    monkeypatch.setitem(
+        sys.modules, "lorikeet.controllers.lorikeet_client", fake_client
+    )
     monkeypatch.setattr(
         sys,
         "stdin",
@@ -332,9 +344,11 @@ def test_main_handles_missing_transcript_silently(tmp_path, monkeypatch):
     monkeypatch.setattr(speak_hook, "LAST_REPLY_HASH_PATH", str(tmp_path / "last_hash"))
 
     calls = []
-    fake_client = types.ModuleType("kokoro_client")
+    fake_client = types.ModuleType("lorikeet_client")
     fake_client.call = lambda cmd, **kwargs: calls.append((cmd, kwargs))
-    monkeypatch.setitem(sys.modules, "kokoro_voice.controllers.kokoro_client", fake_client)
+    monkeypatch.setitem(
+        sys.modules, "lorikeet.controllers.lorikeet_client", fake_client
+    )
     monkeypatch.setattr(
         sys,
         "stdin",

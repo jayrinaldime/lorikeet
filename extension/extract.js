@@ -49,10 +49,10 @@
     "faceplate-tracker",
   ];
 
-  const HIGHLIGHT_NAME = "kokoro-speaking";
-  const STYLE_ID = "kokoro-highlight-style";
-  const FALLBACK_CLASS = "kokoro-speaking-block";
-  const ID_ATTR = "data-kokoro-id";
+  const HIGHLIGHT_NAME = "lorikeet-speaking";
+  const STYLE_ID = "lorikeet-highlight-style";
+  const FALLBACK_CLASS = "lorikeet-speaking-block";
+  const ID_ATTR = "data-lorikeet-id";
 
   function normalizeText(raw) {
     return (raw || "")
@@ -415,7 +415,7 @@
     });
   }
 
-  globalThis.__kokoroExtract = function (mode) {
+  globalThis.__lorikeetExtract = function (mode) {
     if (mode === "selection") {
       return extractSelectionText();
     }
@@ -425,7 +425,7 @@
     return extractArticleText();
   };
 
-  globalThis.__kokoroHighlight = highlightSentence;
-  globalThis.__kokoroClearHighlight = clearHighlight;
-  globalThis.__kokoroScrollAndWait = scrollAndWait;
+  globalThis.__lorikeetHighlight = highlightSentence;
+  globalThis.__lorikeetClearHighlight = clearHighlight;
+  globalThis.__lorikeetScrollAndWait = scrollAndWait;
 })();

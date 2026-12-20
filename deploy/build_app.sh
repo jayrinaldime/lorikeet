@@ -1,8 +1,8 @@
 #!/bin/bash
-# Builds a relocatable KokoroVoice.app and KokoroVoice.dmg using an embedded
+# Builds a relocatable Lorikeet.app and Lorikeet.dmg using an embedded
 # python-build-standalone runtime + .venv. Model weights (hexgrad/Kokoro-82M)
 # are NOT bundled; they download on first launch into
-# ~/Library/Application Support/KokoroVoice/hf_cache.
+# ~/Library/Application Support/Lorikeet/hf_cache.
 #
 # Usage:
 #   deploy/build_app.sh
@@ -13,12 +13,12 @@
 #   PBS_TAG=20250212                python-build-standalone release tag
 #   PBS_PYTHON_FULL=3.12.9          Exact Python version inside PBS_TAG
 #   PYTHON_TARBALL=/path/to.tar.gz  Use a local python-build-standalone archive
-#   SKIP_DMG=1                      Only build KokoroVoice.app
+#   SKIP_DMG=1                      Only build Lorikeet.app
 set -euo pipefail
 
 SRC="$(cd "$(dirname "$0")/.." && pwd)"
 OUT_DIR="${OUT_DIR:-$SRC/dist}"
-APP_NAME="KokoroVoice"
+APP_NAME="Lorikeet"
 APP_VERSION="${APP_VERSION:-$(sed -n 's/^version = "\([^"]*\)"/\1/p' "$SRC/pyproject.toml" | head -n 1)}"
 APP_VERSION="${APP_VERSION:-0.2.0}"
 APP_DIR="$OUT_DIR/$APP_NAME.app"
@@ -48,16 +48,16 @@ esac
 command -v uv >/dev/null || { echo "uv is required to build the relocatable venv" >&2; exit 1; }
 command -v clang >/dev/null || { echo "clang (Xcode Command Line Tools) is required" >&2; exit 1; }
 
-WORK="$(mktemp -d /tmp/kokoro-build.XXXXXX)"
+WORK="$(mktemp -d /tmp/lorikeet-build.XXXXXX)"
 trap 'rm -rf "$WORK"' EXIT
 
 echo "==> Staging bundle skeleton at $APP_DIR"
 rm -rf "$APP_DIR"
 mkdir -p "$MACOS_DIR" "$APP_RES" "$PY_DIR"
 
-echo "==> Copying kokoro_voice package and Antigravity plugin"
-cp -R "$SRC/src/kokoro_voice" "$APP_RES/kokoro_voice"
-find "$APP_RES/kokoro_voice" -name "__pycache__" -type d -exec rm -rf {} +
+echo "==> Copying lorikeet package and Antigravity plugin"
+cp -R "$SRC/src/lorikeet" "$APP_RES/lorikeet"
+find "$APP_RES/lorikeet" -name "__pycache__" -type d -exec rm -rf {} +
 cp -R "$SRC/deploy/plugin" "$APP_RES/plugin"
 cp "$SRC/pyproject.toml" "$SRC/uv.lock" "$APP_RES/"
 if [ -f "$SRC/deploy/assets/AppIcon.icns" ]; then
@@ -108,7 +108,7 @@ for link in "$VENV_DIR/bin/python" "$VENV_DIR/bin/python3"; do
 done
 # Sanity check: ensure embedded python imports from inside the bundle using the same env the launcher sets.
 PYTHONHOME="$PY_DIR" PYTHONPATH="$APP_RES:$VENV_DIR/lib/python${PYTHON_VERSION}/site-packages" \
-  "$VENV_DIR/bin/python3" -c "import kokoro_voice.controllers.app_runtime"
+  "$VENV_DIR/bin/python3" -c "import lorikeet.controllers.app_runtime"
 
 echo "==> Compiling Mach-O launcher ($MACOS_DIR/$APP_NAME)"
 cat > "$WORK/launcher.c" <<EOF
@@ -127,12 +127,12 @@ int main(void) {
     char raw_path[PATH_MAX];
     uint32_t size = sizeof(raw_path);
     if (_NSGetExecutablePath(raw_path, &size) != 0) {
-        fprintf(stderr, "KokoroVoice: executable path too long\n");
+        fprintf(stderr, "Lorikeet: executable path too long\n");
         return 1;
     }
     char resolved[PATH_MAX];
     if (!realpath(raw_path, resolved)) {
-        fprintf(stderr, "KokoroVoice: realpath failed\n");
+        fprintf(stderr, "Lorikeet: realpath failed\n");
         return 1;
     }
     char *slash = strrchr(resolved, '/');
@@ -154,15 +154,15 @@ int main(void) {
     snprintf(py_path, sizeof(py_path), "%s:%s", app_dir, site_dir);
     snprintf(dylib_path, sizeof(dylib_path), "%s/lib/libpython${PYTHON_VERSION}.dylib", py_home);
 
-    setenv("KOKORO_EMBEDDED", "1", 1);
-    setenv("KOKORO_RESOURCES_DIR", res_dir, 1);
+    setenv("LORIKEET_EMBEDDED", "1", 1);
+    setenv("LORIKEET_RESOURCES_DIR", res_dir, 1);
     setenv("PYTHONHOME", py_home, 1);
     setenv("PYTHONPATH", py_path, 1);
     setenv("PYTHONNOUSERSITE", "1", 1);
 
     void *lib = dlopen(dylib_path, RTLD_NOW | RTLD_GLOBAL);
     if (!lib) {
-        fprintf(stderr, "KokoroVoice: dlopen(%s) failed: %s\n", dylib_path, dlerror());
+        fprintf(stderr, "Lorikeet: dlopen(%s) failed: %s\n", dylib_path, dlerror());
         return 1;
     }
 
@@ -170,16 +170,16 @@ int main(void) {
     py_run_fn py_run = (py_run_fn)dlsym(lib, "PyRun_SimpleString");
     py_finalize_fn py_finalize = (py_finalize_fn)dlsym(lib, "Py_FinalizeEx");
     if (!py_init || !py_run) {
-        fprintf(stderr, "KokoroVoice: missing Python symbols\n");
+        fprintf(stderr, "Lorikeet: missing Python symbols\n");
         return 1;
     }
 
     py_init();
     int rc = py_run(
         "import sys\n"
-        "from kokoro_voice.controllers import menubar\n"
+        "from lorikeet.controllers import menubar\n"
         "menubar.configure_logging()\n"
-        "menubar.KokoroBar().run()\n"
+        "menubar.LorikeetBar().run()\n"
     );
     if (py_finalize) {
         py_finalize();
@@ -198,15 +198,15 @@ cat > "$CONTENTS/Info.plist" <<EOF
   <key>CFBundleDevelopmentRegion</key>
   <string>en</string>
   <key>CFBundleExecutable</key>
-  <string>KokoroVoice</string>
+  <string>Lorikeet</string>
   <key>CFBundleIconFile</key>
   <string>AppIcon</string>
   <key>CFBundleIdentifier</key>
-  <string>com.user.kokoro-voice</string>
+  <string>com.user.lorikeet</string>
   <key>CFBundleInfoDictionaryVersion</key>
   <string>6.0</string>
   <key>CFBundleName</key>
-  <string>KokoroVoice</string>
+  <string>Lorikeet</string>
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>CFBundleShortVersionString</key>
@@ -227,7 +227,7 @@ echo "==> Ad-hoc signing $APP_DIR"
 codesign --force --deep --sign - "$APP_DIR"
 
 if [ "$SKIP_EXT_ZIP" != "1" ]; then
-  EXT_ZIP="$OUT_DIR/kokoro-voice-extension.zip"
+  EXT_ZIP="$OUT_DIR/lorikeet-extension.zip"
   echo "==> Packaging standalone Chrome extension zip at $EXT_ZIP"
   rm -f "$EXT_ZIP"
   (cd "$SRC/extension" && zip -qr "$EXT_ZIP" . -x "*.DS_Store")

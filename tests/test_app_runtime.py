@@ -9,7 +9,7 @@ import subprocess
 from pathlib import Path
 from unittest.mock import MagicMock
 
-from kokoro_voice.controllers.app_runtime import (
+from lorikeet.controllers.app_runtime import (
     ServerProcessManager,
     ensure_api_token,
     get_chrome_extension_dir,
@@ -50,13 +50,13 @@ class _FakeProc:
 
 
 def test_is_embedded_app():
-    assert is_embedded_app({"KOKORO_EMBEDDED": "1"}) is True
-    assert is_embedded_app({"KOKORO_EMBEDDED": "0"}) is False
+    assert is_embedded_app({"LORIKEET_EMBEDDED": "1"}) is True
+    assert is_embedded_app({"LORIKEET_EMBEDDED": "0"}) is False
     assert is_embedded_app({}) is False
 
 
 def test_ensure_api_token_creates_and_reuses(tmp_path: Path):
-    token_path = tmp_path / ".kokoro-tts" / "token"
+    token_path = tmp_path / ".lorikeet" / "token"
     first = ensure_api_token(token_path)
     assert len(first) >= 20
     mode = stat.S_IMODE(token_path.stat().st_mode)
@@ -73,7 +73,7 @@ def test_ensure_api_token_creates_and_reuses(tmp_path: Path):
 def test_server_process_manager_start_restart_stop(tmp_path: Path):
     app_dir = tmp_path / "app"
     app_dir.mkdir()
-    log_path = tmp_path / "logs" / "KokoroVoice.log"
+    log_path = tmp_path / "logs" / "Lorikeet.log"
     hf_cache = tmp_path / "hf_cache"
     token_path = tmp_path / "token"
 
@@ -99,7 +99,7 @@ def test_server_process_manager_start_restart_stop(tmp_path: Path):
     assert mgr.is_running()
     assert len(calls) == 1
     cmd, kwargs = calls[0]
-    assert cmd == ["/fake/python3", "-m", "kokoro_voice.server"]
+    assert cmd == ["/fake/python3", "-m", "lorikeet.server"]
     assert kwargs["env"]["HF_HOME"] == str(hf_cache)
     assert str(app_dir) in kwargs["env"]["PYTHONPATH"]
     assert token_path.exists()
@@ -127,7 +127,7 @@ def test_server_process_manager_kills_on_timeout(tmp_path: Path):
     mgr = ServerProcessManager(
         python_executable="/fake/python3",
         app_dir=app_dir,
-        log_path=tmp_path / "KokoroVoice.log",
+        log_path=tmp_path / "Lorikeet.log",
         hf_cache_dir=tmp_path / "hf_cache",
         token_path=tmp_path / "token",
         popen_factory=MagicMock(return_value=hanging),
@@ -142,16 +142,16 @@ def test_server_process_manager_kills_on_timeout(tmp_path: Path):
 def test_install_antigravity_plugin_standard_and_embedded(tmp_path: Path):
     src = tmp_path / "plugin_src"
     (src / "rules").mkdir(parents=True)
-    (src / "plugin.json").write_text('{"name": "kokoro-voice"}\n', encoding="utf-8")
+    (src / "plugin.json").write_text('{"name": "lorikeet"}\n', encoding="utf-8")
     (src / "rules" / "AGENTS.md").write_text("# Rule\n", encoding="utf-8")
     (src / "hooks.json").write_text(
         json.dumps(
             {
-                "kokoro-voice": {
+                "lorikeet": {
                     "Stop": [
                         {
                             "type": "command",
-                            "command": "PYTHONPATH=__HOME__/.local/share/kokoro-tts __HOME__/.local/share/kokoro-tts/.venv/bin/python -m kokoro_voice.speak_hook",
+                            "command": "PYTHONPATH=__HOME__/.local/share/lorikeet __HOME__/.local/share/lorikeet/.venv/bin/python -m lorikeet.speak_hook",
                             "timeout": 5,
                         }
                     ]
@@ -167,7 +167,7 @@ def test_install_antigravity_plugin_standard_and_embedded(tmp_path: Path):
     # Standard mode substitutes __HOME__
     dest = install_antigravity_plugin(src, home=home)
     hooks = json.loads((dest / "hooks.json").read_text(encoding="utf-8"))
-    cmd = hooks["kokoro-voice"]["Stop"][0]["command"]
+    cmd = hooks["lorikeet"]["Stop"][0]["command"]
     assert "__HOME__" not in cmd
     assert str(home) in cmd
 
@@ -176,7 +176,16 @@ def test_install_antigravity_plugin_standard_and_embedded(tmp_path: Path):
     py_home.mkdir(parents=True)
     app_dir = tmp_path / "Contents" / "Resources" / "app"
     app_dir.mkdir(parents=True)
-    py_exe = str(tmp_path / "Contents" / "MacOS" / ".." / "Resources" / "venv" / "bin" / "python3")
+    py_exe = str(
+        tmp_path
+        / "Contents"
+        / "MacOS"
+        / ".."
+        / "Resources"
+        / "venv"
+        / "bin"
+        / "python3"
+    )
     dest2 = install_antigravity_plugin(
         src,
         dest_dir=tmp_path / "embedded_plugin",
@@ -185,11 +194,11 @@ def test_install_antigravity_plugin_standard_and_embedded(tmp_path: Path):
         home=home,
     )
     hooks2 = json.loads((dest2 / "hooks.json").read_text(encoding="utf-8"))
-    cmd2 = hooks2["kokoro-voice"]["Stop"][0]["command"]
+    cmd2 = hooks2["lorikeet"]["Stop"][0]["command"]
     assert f'PYTHONHOME="{py_home}"' in cmd2
     assert f'PYTHONPATH="{app_dir}"' in cmd2
     assert "MacOS/.." not in cmd2
-    assert "-m kokoro_voice.speak_hook" in cmd2
+    assert "-m lorikeet.speak_hook" in cmd2
 
 
 def test_login_item_toggle(tmp_path: Path):
@@ -197,7 +206,7 @@ def test_login_item_toggle(tmp_path: Path):
     home.mkdir()
     assert is_login_item_enabled(home) is False
 
-    exe = "/Applications/KokoroVoice.app/Contents/MacOS/KokoroVoice"
+    exe = "/Applications/Lorikeet.app/Contents/MacOS/Lorikeet"
     assert set_login_item_enabled(True, executable_path=exe, home=home) is True
     assert is_login_item_enabled(home) is True
 
@@ -211,7 +220,7 @@ def test_login_item_toggle(tmp_path: Path):
 
 
 def test_resource_lookup_bundled_and_dev(tmp_path: Path):
-    res = tmp_path / "KokoroVoice.app" / "Contents" / "Resources"
+    res = tmp_path / "Lorikeet.app" / "Contents" / "Resources"
     (res / "extension").mkdir(parents=True)
     (res / "app" / "plugin").mkdir(parents=True)
     assert get_chrome_extension_dir(res) == res / "extension"

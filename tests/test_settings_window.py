@@ -2,9 +2,9 @@
 
 from unittest.mock import MagicMock, patch
 
-from kokoro_voice import menubar
-from kokoro_voice.models import pronunciations
-from kokoro_voice.views.settings_window import (
+from lorikeet import menubar
+from lorikeet.models import pronunciations
+from lorikeet.views.settings_window import (
     flatten_voice_groups,
     format_auto_mute_status,
     format_pronunciation_entry,
@@ -57,12 +57,11 @@ def test_format_auto_mute_status():
 
 def test_format_pronunciation_entry():
     assert format_pronunciation_entry("kubectl", "cube c t l") == "kubectl → cube c t l"
-    assert format_pronunciation_entry("Kokoro", None) == "Kokoro"
+    assert format_pronunciation_entry("Lorikeet", None) == "Lorikeet"
 
 
 def _make_stub_bar():
-    bar = menubar.KokoroBar.__new__(menubar.KokoroBar)
-    bar.icon_name = menubar.DEFAULT_ICON
+    bar = menubar.LorikeetBar.__new__(menubar.LorikeetBar)
     bar.selection_interrupt = True
     bar._active_hotkeys = {"stop": "ctrl+opt+s", "mute": "ctrl+opt+m"}
     bar.hotkey_config = {"stop": "ctrl+opt+s", "mute": "ctrl+opt+m"}
@@ -94,7 +93,6 @@ def test_settings_state_snapshot(tmp_path):
     assert state["voice"] == "af_heart"
     assert state["voices"] == {"American Female": ["af_heart"]}
     assert state["speed"] == 1.25
-    assert state["icon_name"] == menubar.DEFAULT_ICON
     assert state["selection_interrupt"] is True
     assert state["hotkeys"] == {"stop": "ctrl+opt+s", "mute": "ctrl+opt+m"}
     assert state["auto_mute_prefs"] == {
@@ -128,10 +126,6 @@ def test_menubar_setters_delegate_and_persist(tmp_path):
         bar.set_voice_name("af_bella")
         bar.post.assert_any_call("settings_set", voice="af_bella")
         bar.post.assert_any_call("speak", text="This is how I sound.", force=True)
-
-        bar.set_icon_choice("waveform")
-        assert bar.icon_name == "waveform"
-        assert menubar.load_icon_choice() == "waveform"
 
         bar.set_selection_interrupt(False)
         assert bar.selection_interrupt is False
@@ -173,14 +167,13 @@ def test_menubar_has_settings_item_without_legacy_submenus():
         patch.object(menubar, "ScreenLockWatcher"),
         patch.object(menubar, "PollingWatcher"),
         patch.object(menubar.rumps, "Timer"),
-        patch.object(menubar.KokoroBar, "refresh"),
+        patch.object(menubar.LorikeetBar, "refresh"),
         patch.object(menubar, "load_hotkeys", return_value={"stop": "ctrl+opt+s"}),
         patch.object(menubar, "load_auto_mute_prefs", return_value={}),
-        patch.object(menubar, "load_icon_choice", return_value=menubar.DEFAULT_ICON),
         patch.object(menubar, "load_selection_interrupt", return_value=True),
     ):
         mock_hm.return_value.register.return_value = True
-        bar = menubar.KokoroBar()
+        bar = menubar.LorikeetBar()
         titles = [item.title for item in bar.menu.values() if hasattr(item, "title")]
         assert "Settings…" in titles
         for moved in (

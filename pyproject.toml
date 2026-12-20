@@ -1,7 +1,7 @@
 [project]
-name = "kokoro-voice"
+name = "lorikeet"
 version = "0.2.0"
-description = "Local Kokoro text-to-speech service, menu bar app and Antigravity plugin that read agent replies aloud."
+description = "Local text-to-speech service, menu bar app and Antigravity plugin that read agent replies aloud."
 readme = "README.md"
 requires-python = ">=3.10,<3.13"
 dependencies = [
