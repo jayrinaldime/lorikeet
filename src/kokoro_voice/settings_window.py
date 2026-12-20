@@ -23,8 +23,10 @@ from AppKit import (
     NSImage,
     NSImageOnly,
     NSMakeRect,
+    NSMenu,
     NSMenuItem,
     NSPopUpButton,
+    NSScrollView,
     NSSegmentedControl,
     NSSlider,
     NSTabView,
@@ -109,6 +111,35 @@ def _sf_symbol(name: str):
     return img
 
 
+def _ensure_edit_menu() -> None:
+    """Install a standard Edit menu so Cmd+C/V/X/A/Z work in NSTextFields."""
+    main_menu = NSApp.mainMenu()
+    if main_menu is None:
+        main_menu = NSMenu.alloc().init()
+        NSApp.setMainMenu_(main_menu)
+
+    if main_menu.itemWithTitle_("Edit") is not None:
+        return
+
+    edit_menu_item = NSMenuItem.alloc().initWithTitle_action_keyEquivalent_(
+        "Edit", None, ""
+    )
+    edit_menu = NSMenu.alloc().initWithTitle_("Edit")
+    for title, action, key in (
+        ("Undo", "undo:", "z"),
+        ("Redo", "redo:", "Z"),
+        ("Cut", "cut:", "x"),
+        ("Copy", "copy:", "c"),
+        ("Paste", "paste:", "v"),
+        ("Select All", "selectAll:", "a"),
+    ):
+        edit_menu.addItem_(
+            NSMenuItem.alloc().initWithTitle_action_keyEquivalent_(title, action, key)
+        )
+    edit_menu_item.setSubmenu_(edit_menu)
+    main_menu.addItem_(edit_menu_item)
+
+
 def flatten_voice_groups(groups: dict[str, list[str]]) -> list[tuple[str | None, str]]:
     """Flatten ``{group: [voice, ...]}`` into ``(voice_or_none, display_title)`` entries.
 
@@ -137,6 +168,18 @@ def format_auto_mute_status(reasons: list[str] | None) -> str:
     return f"Currently auto-muted ({', '.join(reasons)})."
 
 
+def format_pronunciation_entry(word: str, say: str | None) -> str:
+    """Format a custom dictionary row label like ``kubectl → cube c t l``."""
+    return f"{word} → {say}" if say is not None else word
+
+
+class _FlippedView(NSView):
+    """Top-aligned NSView for scroll view document contents."""
+
+    def isFlipped(self):
+        return True
+
+
 class SettingsWindow:
     """Tabbed native AppKit window for configuring Kokoro Voice."""
 
@@ -161,6 +204,13 @@ class SettingsWindow:
         on_clear_hotkey: Callable[[str], None],
         on_reset_hotkeys: Callable[[], None],
         on_set_auto_mute: Callable[[str, bool], None],
+        pronunciation_rule_labels: dict[str, str] | None = None,
+        on_set_pronunciation_rule: Callable[[str, bool], None] | None = None,
+        on_toggle_pronunciation: Callable[[str, bool], None] | None = None,
+        on_upsert_pronunciation: Callable[[str, str], None] | None = None,
+        on_remove_pronunciation: Callable[[str], None] | None = None,
+        on_open_pronunciations_file: Callable[[], None] | None = None,
+        on_preview_text: Callable[[str], None] | None = None,
         on_close: Callable[[], None] | None = None,
     ):
         self._modes = modes
@@ -183,12 +233,21 @@ class SettingsWindow:
         self._on_clear_hotkey = on_clear_hotkey
         self._on_reset_hotkeys = on_reset_hotkeys
         self._on_set_auto_mute = on_set_auto_mute
+        self._pronunciation_rule_labels = pronunciation_rule_labels or {}
+        self._on_set_pronunciation_rule = on_set_pronunciation_rule
+        self._on_toggle_pronunciation = on_toggle_pronunciation
+        self._on_upsert_pronunciation = on_upsert_pronunciation
+        self._on_remove_pronunciation = on_remove_pronunciation
+        self._on_open_pronunciations_file = on_open_pronunciations_file
+        self._on_preview_text = on_preview_text
         self._on_close = on_close
 
         self._targets: list[Any] = []
+        self._pron_targets: list[Any] = []
         self._closed = False
         self._prev_policy = NSApp.activationPolicy()
         self._voice_sig: tuple[tuple[str, tuple[str, ...]], ...] | None = None
+        self._pron_sig: tuple[tuple[str, str | None, bool], ...] | None = None
 
         style = (
             NSWindowStyleMaskTitled
@@ -216,11 +275,17 @@ class SettingsWindow:
         tab_view.addTabViewItem_(
             self._make_tab("auto_mute", "Auto-mute", self._build_auto_mute())
         )
+        tab_view.addTabViewItem_(
+            self._make_tab(
+                "pronunciations", "Pronunciations", self._build_pronunciations()
+            )
+        )
         self._window.contentView().addSubview_(tab_view)
 
         self._delegate = _PanelDelegate.alloc().initWithCallback_(self._handle_close)
         self._window.setDelegate_(self._delegate)
 
+        _ensure_edit_menu()
         self.refresh()
 
     def _keep_button_target(self, btn, callback):
@@ -460,6 +525,145 @@ class SettingsWindow:
 
         return view
 
+    def _build_pronunciations(self) -> NSView:
+        view = NSView.alloc().initWithFrame_(NSMakeRect(0, 0, _TAB_W, _TAB_H))
+
+        view.addSubview_(
+            _label("Built-in normalization rules", (20, 328, 260, 20), bold=True)
+        )
+        self._pron_rule_checkboxes: dict[str, NSButton] = {}
+        for idx, (rule_key, label) in enumerate(
+            self._pronunciation_rule_labels.items()
+        ):
+            row = idx // 2
+            col = idx % 2
+            x = 20 if col == 0 else 235
+            y = 302 - row * 24
+            cb = NSButton.alloc().initWithFrame_(NSMakeRect(x, y, 205, 20))
+            cb.setButtonType_(NSButtonTypeSwitch)
+            cb.setTitle_(label)
+            cb.setFont_(NSFont.systemFontOfSize_(12.0))
+            self._keep_value_target(
+                cb,
+                lambda sender, k=rule_key: self._handle_pron_rule_toggled(k, sender),
+            )
+            self._pron_rule_checkboxes[rule_key] = cb
+            view.addSubview_(cb)
+
+        view.addSubview_(_separator((20, 244, 420, 1)))
+
+        view.addSubview_(_label("Custom dictionary", (20, 214, 220, 22), bold=True))
+        open_btn = NSButton.alloc().initWithFrame_(NSMakeRect(340, 212, 100, 26))
+        open_btn.setTitle_("Open YAML…")
+        open_btn.setBezelStyle_(NSBezelStyleRounded)
+        self._keep_button_target(open_btn, self._handle_open_pron_file)
+        view.addSubview_(open_btn)
+
+        scroll = NSScrollView.alloc().initWithFrame_(NSMakeRect(20, 102, 420, 104))
+        scroll.setHasVerticalScroller_(True)
+        scroll.setBorderType_(1)  # NSLineBorder
+        doc = _FlippedView.alloc().initWithFrame_(NSMakeRect(0, 0, 404, 104))
+        scroll.setDocumentView_(doc)
+        self._pron_scroll = scroll
+        self._pron_doc = doc
+        view.addSubview_(scroll)
+
+        self._pron_word_field = NSTextField.alloc().initWithFrame_(
+            NSMakeRect(20, 64, 138, 24)
+        )
+        self._pron_word_field.setPlaceholderString_("Word (e.g. kubectl)")
+        view.addSubview_(self._pron_word_field)
+
+        self._pron_say_field = NSTextField.alloc().initWithFrame_(
+            NSMakeRect(166, 64, 198, 24)
+        )
+        self._pron_say_field.setPlaceholderString_("Say as (e.g. cube c t l)")
+        view.addSubview_(self._pron_say_field)
+
+        add_btn = NSButton.alloc().initWithFrame_(NSMakeRect(372, 62, 68, 28))
+        add_btn.setTitle_("Add")
+        add_btn.setBezelStyle_(NSBezelStyleRounded)
+        self._keep_button_target(add_btn, self._handle_add_pronunciation)
+        view.addSubview_(add_btn)
+
+        view.addSubview_(_separator((20, 50, 420, 1)))
+
+        self._pron_preview_field = NSTextField.alloc().initWithFrame_(
+            NSMakeRect(20, 16, 344, 24)
+        )
+        self._pron_preview_field.setPlaceholderString_(
+            "Type text to preview how it sounds…"
+        )
+        view.addSubview_(self._pron_preview_field)
+
+        play_btn = NSButton.alloc().initWithFrame_(NSMakeRect(372, 14, 68, 28))
+        play_btn.setTitle_("Play")
+        play_btn.setBezelStyle_(NSBezelStyleRounded)
+        self._keep_button_target(play_btn, self._handle_preview_pronunciation)
+        view.addSubview_(play_btn)
+
+        return view
+
+    def _populate_pronunciations(
+        self, entries: list[tuple[str, str | None, bool]]
+    ) -> None:
+        sig = tuple(
+            (str(w), None if s is None else str(s), bool(e)) for w, s, e in entries
+        )
+        if sig == self._pron_sig:
+            return
+        self._pron_sig = sig
+
+        for sub in list(self._pron_doc.subviews()):
+            sub.removeFromSuperview()
+        self._pron_targets.clear()
+
+        if not sig:
+            self._pron_doc.setFrameSize_((404, 104))
+            self._pron_doc.addSubview_(
+                _label(
+                    "No custom pronunciations yet. Add one below or open the YAML file.",
+                    (12, 38, 380, 28),
+                    size=12.0,
+                    color=NSColor.secondaryLabelColor(),
+                    wraps=True,
+                )
+            )
+            return
+
+        row_h = 28
+        total_h = max(104, len(sig) * row_h + 8)
+        self._pron_doc.setFrameSize_((404, total_h))
+
+        y = 4
+        for word, say, enabled in sig:
+            cb = NSButton.alloc().initWithFrame_(NSMakeRect(8, y + 3, 316, 20))
+            cb.setButtonType_(NSButtonTypeSwitch)
+            cb.setTitle_(format_pronunciation_entry(word, say))
+            cb.setFont_(NSFont.systemFontOfSize_(12.0))
+            cb.setState_(1 if enabled else 0)
+            t_cb = _ValueTarget.alloc().initWithCallback_(
+                lambda sender, w=word: self._handle_toggle_pronunciation(w, sender)
+            )
+            self._pron_targets.append(t_cb)
+            cb.setTarget_(t_cb)
+            cb.setAction_("invoke:")
+            self._pron_doc.addSubview_(cb)
+
+            rm_btn = NSButton.alloc().initWithFrame_(NSMakeRect(330, y + 1, 66, 24))
+            rm_btn.setTitle_("Remove")
+            rm_btn.setBezelStyle_(NSBezelStyleRounded)
+            rm_btn.setFont_(NSFont.systemFontOfSize_(11.0))
+            t_rm = _ButtonTarget.alloc().initWithCallback_(
+                lambda w=word: self._handle_remove_pronunciation(w)
+            )
+            self._pron_targets.append(t_rm)
+            rm_btn.setTarget_(t_rm)
+            rm_btn.setAction_("invoke:")
+            self._pron_doc.addSubview_(rm_btn)
+
+            y += row_h
+
     def _populate_voices(self, groups: dict[str, list[str]], selected: str) -> None:
         sig = tuple((str(g), tuple(names)) for g, names in groups.items())
         if sig != self._voice_sig:
@@ -527,6 +731,13 @@ class SettingsWindow:
             format_auto_mute_status(state.get("auto_muted_reasons"))
         )
 
+        pron_rules = state.get("pronunciation_rules") or {}
+        for rule_key, cb in self._pron_rule_checkboxes.items():
+            cb.setState_(1 if pron_rules.get(rule_key, False) else 0)
+
+        pron_entries = state.get("pronunciations") or []
+        self._populate_pronunciations(pron_entries)
+
     def _handle_mode_changed(self, sender) -> None:
         idx = int(sender.selectedSegment())
         if 0 <= idx < len(self._mode_keys):
@@ -551,6 +762,39 @@ class SettingsWindow:
 
     def _handle_auto_mute_toggled(self, key: str, sender) -> None:
         self._on_set_auto_mute(key, bool(sender.state()))
+
+    def _handle_pron_rule_toggled(self, key: str, sender) -> None:
+        if self._on_set_pronunciation_rule is not None:
+            self._on_set_pronunciation_rule(key, bool(sender.state()))
+
+    def _handle_toggle_pronunciation(self, word: str, sender) -> None:
+        if self._on_toggle_pronunciation is not None:
+            self._on_toggle_pronunciation(word, bool(sender.state()))
+
+    def _handle_remove_pronunciation(self, word: str) -> None:
+        if self._on_remove_pronunciation is not None:
+            self._on_remove_pronunciation(word)
+
+    def _handle_add_pronunciation(self) -> None:
+        word = str(self._pron_word_field.stringValue()).strip()
+        say = str(self._pron_say_field.stringValue()).strip()
+        if not word or not say:
+            return
+        if self._on_upsert_pronunciation is not None:
+            self._on_upsert_pronunciation(word, say)
+        self._pron_word_field.setStringValue_("")
+        self._pron_say_field.setStringValue_("")
+
+    def _handle_open_pron_file(self) -> None:
+        if self._on_open_pronunciations_file is not None:
+            self._on_open_pronunciations_file()
+
+    def _handle_preview_pronunciation(self) -> None:
+        text = str(self._pron_preview_field.stringValue()).strip()
+        if not text:
+            return
+        if self._on_preview_text is not None:
+            self._on_preview_text(text)
 
     def show(self) -> None:
         if self._prev_policy != NSApplicationActivationPolicyRegular:

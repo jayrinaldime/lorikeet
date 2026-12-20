@@ -369,3 +369,97 @@ def test_cli_parsers_accept_pronunciation_flags():
         args2 = parser.parse_args(["book.file", "--pronunciations", str(custom)])
         assert args2.pronunciations == custom
         assert args2.no_pronunciations is False
+
+
+# ---------- Settings window YAML CRUD helpers ----------
+
+
+def test_list_entries_includes_disabled_and_effective_rules(tmp_path):
+    dict_file = tmp_path / "pronunciations.yaml"
+    dict_file.write_text(
+        """\
+kubectl: cube c t l
+Kokoro:
+  say: ko-ko-ro
+  enabled: false
+rules:
+  citations: true
+""",
+        encoding="utf-8",
+    )
+    entries, rules = pronunciations.list_entries(dict_file)
+    assert entries == [
+        ("kubectl", "cube c t l", True),
+        ("Kokoro", "ko-ko-ro", False),
+    ]
+    assert rules["citations"] is True
+    assert rules["roman_headings"] is True
+
+
+def test_set_rule_enabled_creates_file_and_preserves_comments(tmp_path):
+    dict_file = tmp_path / "pronunciations.yaml"
+    pronunciations.set_rule_enabled(dict_file, "citations", True)
+    assert dict_file.is_file()
+    _, rules = pronunciations.list_entries(dict_file)
+    assert rules["citations"] is True
+
+    # Add a comment and toggle another rule + existing rule
+    text = "# keep me\n" + dict_file.read_text(encoding="utf-8")
+    dict_file.write_text(text, encoding="utf-8")
+    pronunciations.clear_cache()
+
+    pronunciations.set_rule_enabled(dict_file, "roman_headings", False)
+    pronunciations.set_rule_enabled(dict_file, "citations", False)
+    updated = dict_file.read_text(encoding="utf-8")
+    assert "# keep me" in updated
+    _, rules = pronunciations.list_entries(dict_file)
+    assert rules["citations"] is False
+    assert rules["roman_headings"] is False
+
+
+def test_upsert_and_remove_word_preserve_comments(tmp_path):
+    dict_file = tmp_path / "pronunciations.yaml"
+    dict_file.write_text("# header comment\nnginx: engine x\n", encoding="utf-8")
+
+    pronunciations.upsert_word(dict_file, "kubectl", "cube c t l")
+    entries, _ = pronunciations.list_entries(dict_file)
+    assert ("nginx", "engine x", True) in entries
+    assert ("kubectl", "cube c t l", True) in entries
+
+    # Update existing shorthand entry
+    pronunciations.upsert_word(dict_file, "nginx", "en-jin ex")
+    entries, _ = pronunciations.list_entries(dict_file)
+    assert ("nginx", "en-jin ex", True) in entries
+
+    # Remove entry
+    assert pronunciations.remove_word(dict_file, "kubectl") is True
+    assert pronunciations.remove_word(dict_file, "missing") is False
+    entries, _ = pronunciations.list_entries(dict_file)
+    assert entries == [("nginx", "en-jin ex", True)]
+    assert "# header comment" in dict_file.read_text(encoding="utf-8")
+
+
+def test_upsert_word_rejects_blank_inputs(tmp_path):
+    dict_file = tmp_path / "pronunciations.yaml"
+    with pytest.raises(ValueError):
+        pronunciations.upsert_word(dict_file, "   ", "say")
+    with pytest.raises(ValueError):
+        pronunciations.upsert_word(dict_file, "word", "")
+
+
+def test_abbreviated_roman_headings_and_case_insensitive_entries(tmp_path):
+    dict_file = tmp_path / "pronunciations.yaml"
+    dict_file.write_text("kubectl: cube c t l\n", encoding="utf-8")
+
+    assert (
+        pronunciations.apply_pronunciations(
+            "Ch. VII: KubeCtl installation guide.", global_path=dict_file
+        )
+        == "Chapter 7: cube c t l installation guide."
+    )
+    assert (
+        pronunciations.apply_pronunciations(
+            "See Sec. IV for details.", global_path=dict_file
+        )
+        == "See Section 4 for details."
+    )

@@ -2,10 +2,11 @@
 
 from unittest.mock import MagicMock, patch
 
-from kokoro_voice import menubar
+from kokoro_voice import menubar, pronunciations
 from kokoro_voice.settings_window import (
     flatten_voice_groups,
     format_auto_mute_status,
+    format_pronunciation_entry,
     format_speed_label,
 )
 
@@ -42,6 +43,11 @@ def test_format_auto_mute_status():
     )
 
 
+def test_format_pronunciation_entry():
+    assert format_pronunciation_entry("kubectl", "cube c t l") == "kubectl → cube c t l"
+    assert format_pronunciation_entry("Kokoro", None) == "Kokoro"
+
+
 def _make_stub_bar():
     bar = menubar.KokoroBar.__new__(menubar.KokoroBar)
     bar.icon_name = menubar.DEFAULT_ICON
@@ -64,9 +70,14 @@ def _make_stub_bar():
     return bar
 
 
-def test_settings_state_snapshot():
+def test_settings_state_snapshot(tmp_path):
+    dict_file = tmp_path / "pronunciations.yaml"
+    dict_file.write_text(
+        "kubectl: cube c t l\nrules:\n  citations: true\n", encoding="utf-8"
+    )
     bar = _make_stub_bar()
-    state = bar._settings_state()
+    with patch.object(pronunciations, "DEFAULT_DICT_PATH", dict_file):
+        state = bar._settings_state()
     assert state["mode"] == "summary"
     assert state["voice"] == "af_heart"
     assert state["voices"] == {"American Female": ["af_heart"]}
@@ -80,6 +91,8 @@ def test_settings_state_snapshot():
         "focus": False,
     }
     assert state["auto_muted_reasons"] == ["mic"]
+    assert state["pronunciations"] == [("kubectl", "cube c t l", True)]
+    assert state["pronunciation_rules"]["citations"] is True
 
 
 def test_menubar_setters_delegate_and_persist(tmp_path):
@@ -119,6 +132,24 @@ def test_menubar_setters_delegate_and_persist(tmp_path):
         assert bar.auto_mute_prefs["mic"] is False
         bar._on_context_mute.assert_called_once_with("mic", False)
         bar._sync_auto_mute_watchers.assert_called_once()
+
+        dict_file = tmp_path / "pronunciations.yaml"
+        with patch.object(pronunciations, "DEFAULT_DICT_PATH", dict_file):
+            bar.set_pronunciation_rule("citations", True)
+            bar.upsert_pronunciation("kubectl", "cube c t l")
+            bar.toggle_pronunciation("kubectl", False)
+            entries, rules = pronunciations.list_entries(dict_file)
+            assert rules["citations"] is True
+            assert entries == [("kubectl", "cube c t l", False)]
+            bar.remove_pronunciation("kubectl")
+            entries, _ = pronunciations.list_entries(dict_file)
+            assert entries == []
+
+        bar.preview_text("  Hello kubectl  ")
+        bar.post.assert_called_with("speak", text="Hello kubectl", force=True)
+        bar.post.reset_mock()
+        bar.preview_text("   ")
+        bar.post.assert_not_called()
 
         assert mock_refresh_win.call_count >= 2
 

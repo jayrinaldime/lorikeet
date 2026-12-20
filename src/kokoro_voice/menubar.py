@@ -18,6 +18,7 @@ from AppKit import (
 )
 from PyObjCTools import AppHelper
 
+from . import pronunciations
 from .context_mute import (
     PollingWatcher,
     ScreenLockWatcher,
@@ -50,6 +51,14 @@ SPEED_STEP = 0.25
 MIN_SPEED = 0.5
 MAX_SPEED = 2.5
 MODES = {"summary": "Summary only", "full": "Whole reply"}
+PRONUNCIATION_RULE_LABELS = {
+    "roman_headings": "Roman headings (Ch. IV → 4)",
+    "references": "References (Fig. 3 → Figure 3)",
+    "version_numbers": "Version numbers (v1.2 → 1 pt 2)",
+    "units_and_ranges": "Units & ranges (10–20ms)",
+    "commit_hashes": 'Hashes & UUIDs → "hash"',
+    "citations": "Strip citations & footnotes",
+}
 
 
 def step_speed(
@@ -262,6 +271,7 @@ class KokoroBar(rumps.App):
         self.refresh(None)
 
     def _settings_state(self):
+        pron_entries, pron_rules = pronunciations.list_entries()
         return {
             "mode": self.settings.get("mode", "summary"),
             "voice": self.settings.get("voice", ""),
@@ -272,6 +282,8 @@ class KokoroBar(rumps.App):
             "hotkeys": dict(self._active_hotkeys),
             "auto_mute_prefs": dict(self.auto_mute_prefs),
             "auto_muted_reasons": list(self.settings.get("auto_muted_reasons") or []),
+            "pronunciations": pron_entries,
+            "pronunciation_rules": pron_rules,
         }
 
     def open_settings(self, _):
@@ -296,7 +308,45 @@ class KokoroBar(rumps.App):
             on_clear_hotkey=self.clear_hotkey,
             on_reset_hotkeys=lambda: self.reset_hotkeys(None),
             on_set_auto_mute=self.set_auto_mute,
+            pronunciation_rule_labels=PRONUNCIATION_RULE_LABELS,
+            on_set_pronunciation_rule=self.set_pronunciation_rule,
+            on_toggle_pronunciation=self.toggle_pronunciation,
+            on_upsert_pronunciation=self.upsert_pronunciation,
+            on_remove_pronunciation=self.remove_pronunciation,
+            on_open_pronunciations_file=self.open_pronunciations_file,
+            on_preview_text=self.preview_text,
         )
+
+    def set_pronunciation_rule(self, rule: str, enabled: bool):
+        pronunciations.set_rule_enabled(
+            pronunciations.DEFAULT_DICT_PATH, rule, bool(enabled)
+        )
+        refresh_settings_window()
+
+    def toggle_pronunciation(self, word: str, enabled: bool):
+        pronunciations.set_word_enabled(
+            pronunciations.DEFAULT_DICT_PATH, word, bool(enabled)
+        )
+        refresh_settings_window()
+
+    def upsert_pronunciation(self, word: str, say: str):
+        pronunciations.upsert_word(
+            pronunciations.DEFAULT_DICT_PATH, word, say, enabled=True
+        )
+        refresh_settings_window()
+
+    def remove_pronunciation(self, word: str):
+        pronunciations.remove_word(pronunciations.DEFAULT_DICT_PATH, word)
+        refresh_settings_window()
+
+    def open_pronunciations_file(self):
+        target = pronunciations.ensure_dictionary_file(pronunciations.DEFAULT_DICT_PATH)
+        subprocess.Popen(["open", "-t", str(target)])
+
+    def preview_text(self, text: str):
+        cleaned = text.strip()
+        if cleaned:
+            self.post("speak", text=cleaned, force=True)
 
     def set_auto_mute(self, key: str, enabled: bool):
         new_val = bool(enabled)
