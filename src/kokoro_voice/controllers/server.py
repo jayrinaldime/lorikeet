@@ -24,10 +24,15 @@ from kokoro import KPipeline
 from ..models import settings as _settings_model
 from ..models.settings import (
     ALL_VOICES,
+    CJK_HAN_DEFAULTS,
+    CJK_MODES,
     DEFAULTS,
+    JA_VOICES,
     MODES,
     SETTINGS_PATH,
     VOICES,
+    ZH_VOICES,
+    resolve_lang_voice,
     resolve_voice,
 )
 from ..models.settings import clamp_speed as _speed
@@ -38,7 +43,9 @@ from ..models.text_processing import (
     SUMMARY_FALLBACK_CHARS,
     clean_text,
     pick_text,
+    segment_by_script,
     split_chunks,
+    strip_cjk,
 )
 from ..models.text_processing import format_preview as _preview
 
@@ -55,6 +62,12 @@ MAX_REQUEST_BYTES = 1_000_000  # one request line; a full reply is far smaller
 AFPLAY = "/usr/bin/afplay"
 
 state = {"pipelines": {}}
+_unavailable_langs: set[str] = set()
+_warned_cjk_langs: set[str] = set()
+_CJK_PLACEHOLDERS = {
+    "ja": "Japanese text",
+    "zh": "Chinese text",
+}
 play_lock = threading.Lock()
 current_player = None
 paused = False
@@ -89,7 +102,7 @@ def save_settings(s: dict):
 
 # ---------- model ----------
 def get_pipeline(voice: str) -> KPipeline:
-    lang = voice[0]  # 'a' American, 'b' British
+    lang = voice[0]  # 'a' American, 'b' British, 'j' Japanese, 'z' Chinese
     if lang not in state["pipelines"]:
         base = next(iter(state["pipelines"].values()), None)
         state["pipelines"][lang] = KPipeline(
@@ -98,6 +111,101 @@ def get_pipeline(voice: str) -> KPipeline:
             model=base.model if base else True,  # share weights between languages
         )
     return state["pipelines"][lang]
+
+
+def _warn_missing_cjk(lang_code: str, exc: Exception) -> None:
+    _unavailable_langs.add(lang_code)
+    if lang_code not in _warned_cjk_langs:
+        _warned_cjk_langs.add(lang_code)
+        extra = "misaki[ja]" if lang_code == "j" else "misaki[zh]"
+        print(
+            f"warning: CJK pipeline {lang_code!r} unavailable ({exc}); "
+            f"install '{extra}' for native playback. Speaking placeholder instead."
+        )
+
+
+def _fallback_english_voice(voice: str) -> str:
+    if voice and voice[0] in ("a", "b"):
+        return voice
+    return DEFAULTS["voice"]
+
+
+def synthesize_chunk(
+    chunk: str,
+    voice: str,
+    speed: float,
+    settings: dict | None = None,
+) -> list:
+    """Synthesize a text chunk, honoring ``cjk_mode`` and ``cjk_han_default``."""
+    s = settings if settings is not None else load_settings()
+    cjk_mode = s.get("cjk_mode", DEFAULTS["cjk_mode"])
+    if cjk_mode == "skip":
+        cleaned = strip_cjk(chunk)
+        if not cleaned:
+            return []
+        return [
+            a
+            for _, _, a in get_pipeline(voice)(
+                cleaned, voice=voice, speed=speed, split_pattern=None
+            )
+            if a is not None and len(a) > 0
+        ]
+
+    han_default = s.get("cjk_han_default", DEFAULTS["cjk_han_default"])
+    segments = segment_by_script(chunk, han_default=han_default)
+    parts: list = []
+    for lang, seg in segments:
+        if not seg.strip():
+            continue
+        if lang in ("ja", "zh"):
+            target_voice = resolve_lang_voice(lang, voice, s)
+            lang_code = target_voice[0]
+            if lang_code in _unavailable_langs:
+                placeholder = _CJK_PLACEHOLDERS[lang]
+                en_voice = _fallback_english_voice(voice)
+                parts.extend(
+                    a
+                    for _, _, a in get_pipeline(en_voice)(
+                        placeholder, voice=en_voice, speed=speed, split_pattern=None
+                    )
+                    if a is not None and len(a) > 0
+                )
+                continue
+            try:
+                pipe = get_pipeline(target_voice)
+                seg_parts = [
+                    a
+                    for _, _, a in pipe(
+                        seg, voice=target_voice, speed=speed, split_pattern=None
+                    )
+                    if a is not None and len(a) > 0
+                ]
+                parts.extend(seg_parts)
+            except (
+                ImportError,
+                ModuleNotFoundError,
+                AssertionError,
+                RuntimeError,
+            ) as exc:
+                _warn_missing_cjk(lang_code, exc)
+                placeholder = _CJK_PLACEHOLDERS[lang]
+                en_voice = _fallback_english_voice(voice)
+                parts.extend(
+                    a
+                    for _, _, a in get_pipeline(en_voice)(
+                        placeholder, voice=en_voice, speed=speed, split_pattern=None
+                    )
+                    if a is not None and len(a) > 0
+                )
+        else:
+            parts.extend(
+                a
+                for _, _, a in get_pipeline(voice)(
+                    seg, voice=voice, speed=speed, split_pattern=None
+                )
+                if a is not None and len(a) > 0
+            )
+    return parts
 
 
 # ---------- speech ----------
@@ -192,12 +300,7 @@ def producer_loop(stop_event: threading.Event | None = None):
             continue
         try:
             t0 = time.perf_counter()
-            parts = [
-                a
-                for _, _, a in get_pipeline(voice)(
-                    chunk, voice=voice, speed=speed, split_pattern=None
-                )
-            ]
+            parts = synthesize_chunk(chunk, voice, speed)
             if not parts or ep != epoch:
                 slots.release()
                 continue
@@ -260,7 +363,10 @@ def _enqueue_chunks(chunks: list[str], voice: str, speed: float) -> int:
 
 
 def enqueue(text: str, voice: str, speed: float, record_history: bool = True):
-    chunks = split_chunks(clean_text(text))
+    cleaned = clean_text(text)
+    if load_settings().get("cjk_mode", DEFAULTS["cjk_mode"]) == "skip":
+        cleaned = strip_cjk(cleaned)
+    chunks = split_chunks(cleaned) if cleaned else []
     if record_history and chunks:
         _record_history(text, chunks, voice, speed)
     return _enqueue_chunks(chunks, voice, speed)
@@ -481,6 +587,14 @@ def cmd_settings_set(args):
         s["muted"] = args["muted"]
     if args.get("mode") in MODES:
         s["mode"] = args["mode"]
+    if args.get("cjk_mode") in CJK_MODES:
+        s["cjk_mode"] = args["cjk_mode"]
+    if args.get("cjk_han_default") in CJK_HAN_DEFAULTS:
+        s["cjk_han_default"] = args["cjk_han_default"]
+    if args.get("ja_voice") in JA_VOICES:
+        s["ja_voice"] = args["ja_voice"]
+    if args.get("zh_voice") in ZH_VOICES:
+        s["zh_voice"] = args["zh_voice"]
     if isinstance(args.get("voice_sources"), dict):
         sources = (
             dict(s.get("voice_sources"))

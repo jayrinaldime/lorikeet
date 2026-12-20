@@ -31,6 +31,30 @@ This will:
 
 Re-run `./deploy/install.sh` after editing any file in this repo to redeploy. The model takes ~10 s to load after (re)start.
 
+### Optional: Japanese & Mandarin Chinese (CJK)
+
+Install the optional `cjk` extras to enable native Japanese (`j`) and Mandarin Chinese (`z`) playback (otherwise Kokoro falls back to speaking `"Japanese text"` / `"Chinese text"` once per span, or skips them in `skip` mode).
+
+> **Japanese requires an extra dictionary download (~526 MB):** installing `misaki[ja]` does **not** bundle the MeCab/UniDic dictionary (`unidic/dicdir/mecabrc`). Run `python -m unidic download` once per environment after installing the extra.
+
+```bash
+# Project venv:
+uv sync --extra cjk
+uv run python -m unidic download
+
+# Packaged KokoroVoice.app:
+PYTHONHOME="/Applications/KokoroVoice.app/Contents/Resources/python" \
+PYTHONPATH="/Applications/KokoroVoice.app/Contents/Resources/venv/lib/python3.12/site-packages" \
+  "/Applications/KokoroVoice.app/Contents/Resources/venv/bin/python3" -m unidic download
+```
+
+Then restart the service / `KokoroVoice.app`. Toggle **CJK text** (`Auto` / `Skip`) and **Han / Kanji** (`Japanese` / `Chinese`) in **Settings → General**, or via:
+
+```bash
+kokoro cjk auto        # or: kokoro cjk skip
+kokoro cjk han ja      # or: kokoro cjk han zh
+```
+
 ## Features
 
 ### Speaking Modes

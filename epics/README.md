@@ -24,7 +24,7 @@ Structured implementation breakdown for items in [`roadmap/PRIORITY.md`](../road
 | 09 | [Smarter Whole-Reply Filtering](09-smart-whole-reply-filtering/EPIC.md) | Medium | Small | 04 (clean ordering in `clean_text`) |
 | 10 | [Tests & Hardening](done/10-tests-and-hardening/EPIC.md) | Medium | Medium | Start `pytest` setup alongside Phase 1 | Done |
 | 17 | [Menu Bar Hotkey Recorder UI](done/17-hotkey-recorder-ui/EPIC.md) | Medium | Small | 02 | Done |
-| 18 | [CJK (Chinese & Japanese) Text Handling & Voices](18-cjk-language-support/EPIC.md) | Medium | Medium | None | Idea |
+| 18 | [CJK (Chinese & Japanese) Text Handling & Voices](done/18-cjk-language-support/EPIC.md) | Medium | Medium | None | Done |
 
 ## Phase 3 — Quality-of-Life Extras, New Surfaces & Distribution
 

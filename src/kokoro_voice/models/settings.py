@@ -11,9 +11,15 @@ DEFAULTS: dict = {
     "speed": 1.0,
     "muted": False,
     "mode": "summary",
+    "cjk_mode": "auto",
+    "cjk_han_default": "ja",
+    "ja_voice": "jf_alpha",
+    "zh_voice": "zf_xiaobei",
     "voice_sources": {},
 }
 MODES = ("summary", "full")
+CJK_MODES = ("auto", "skip")
+CJK_HAN_DEFAULTS = ("ja", "zh")
 
 VOICES: dict[str, list[str]] = {
     "American English (female)": [
@@ -42,8 +48,31 @@ VOICES: dict[str, list[str]] = {
     ],
     "British English (female)": ["bf_alice", "bf_emma", "bf_isabella", "bf_lily"],
     "British English (male)": ["bm_daniel", "bm_fable", "bm_george", "bm_lewis"],
+    "Japanese (female)": [
+        "jf_alpha",
+        "jf_gongitsune",
+        "jf_nezumi",
+        "jf_tebukuro",
+    ],
+    "Japanese (male)": ["jm_kumo"],
+    "Mandarin Chinese (female)": [
+        "zf_xiaobei",
+        "zf_xiaoni",
+        "zf_xiaoxiao",
+        "zf_xiaoyi",
+    ],
+    "Mandarin Chinese (male)": [
+        "zm_yunjian",
+        "zm_yunxi",
+        "zm_yunxia",
+        "zm_yunyang",
+    ],
 }
 ALL_VOICES = [v for vs in VOICES.values() for v in vs]
+JA_VOICES = tuple(VOICES["Japanese (female)"] + VOICES["Japanese (male)"])
+ZH_VOICES = tuple(
+    VOICES["Mandarin Chinese (female)"] + VOICES["Mandarin Chinese (male)"]
+)
 
 
 def load_settings(path: Path | None = None) -> dict:
@@ -84,3 +113,18 @@ def resolve_voice(args: dict, settings: dict, source: str | None = None) -> str:
             return mapped
     fallback = settings.get("voice")
     return fallback if fallback in ALL_VOICES else DEFAULTS["voice"]
+
+
+def resolve_lang_voice(lang: str, default_voice: str, settings: dict) -> str:
+    """Resolve the voice to use for a segmented script run (``'default'``, ``'ja'``, or ``'zh'``)."""
+    if lang == "ja":
+        if default_voice in JA_VOICES:
+            return default_voice
+        candidate = settings.get("ja_voice")
+        return candidate if candidate in JA_VOICES else DEFAULTS["ja_voice"]
+    if lang == "zh":
+        if default_voice in ZH_VOICES:
+            return default_voice
+        candidate = settings.get("zh_voice")
+        return candidate if candidate in ZH_VOICES else DEFAULTS["zh_voice"]
+    return default_voice

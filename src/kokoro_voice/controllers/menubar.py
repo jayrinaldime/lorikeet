@@ -67,6 +67,8 @@ SPEED_STEP = 0.25
 MIN_SPEED = 0.5
 MAX_SPEED = 2.5
 MODES = {"summary": "Summary only", "full": "Whole reply"}
+CJK_MODES = {"auto": "Auto (read aloud)", "skip": "Skip"}
+CJK_HAN_DEFAULTS = {"ja": "Japanese", "zh": "Chinese"}
 PRONUNCIATION_RULE_LABELS = {
     "roman_headings": "Roman headings (Ch. IV → 4)",
     "references": "References (Fig. 3 → Figure 3)",
@@ -157,23 +159,6 @@ class KokoroBar(rumps.App):
                 signal.signal(signal.SIGTERM, self._handle_sigterm)
             except ValueError:
                 pass
-        self.install_plugin_item = rumps.MenuItem(
-            "Install Antigravity Plugin", callback=self.install_plugin
-        )
-        self.reveal_extension_item = rumps.MenuItem(
-            "Get Chrome Extension…", callback=self.reveal_chrome_extension
-        )
-        self.copy_token_item = rumps.MenuItem(
-            "Copy API Token", callback=self.copy_api_token
-        )
-        self.integrations_menu = rumps.MenuItem("Integrations")
-        self.integrations_menu.add(self.install_plugin_item)
-        self.integrations_menu.add(self.reveal_extension_item)
-        self.integrations_menu.add(self.copy_token_item)
-        self.login_item = rumps.MenuItem(
-            "Launch at Login", callback=self.toggle_login_item
-        )
-        self.login_item.state = is_login_item_enabled()
         self.hotkey_actions = {
             "stop": ("Stop speaking", self.stop_item, lambda: self.post("stop")),
             "mute": (
@@ -229,13 +214,6 @@ class KokoroBar(rumps.App):
                 self.recent_menu,
                 None,
                 self.settings_item,
-                self.integrations_menu,
-            ]
-        )
-        if self.embedded:
-            menu_items.append(self.login_item)
-        menu_items.extend(
-            [
                 rumps.MenuItem("Restart service", callback=self.restart),
                 None,
                 rumps.MenuItem("Quit Kokoro", callback=self.quit_app),
@@ -297,6 +275,8 @@ class KokoroBar(rumps.App):
         pron_entries, pron_rules = pronunciations.list_entries()
         return {
             "mode": self.settings.get("mode", "summary"),
+            "cjk_mode": self.settings.get("cjk_mode", "auto"),
+            "cjk_han_default": self.settings.get("cjk_han_default", "ja"),
             "voice": self.settings.get("voice", ""),
             "voices": self.settings.get("voices", {}),
             "speed": self.settings.get("speed", 1.0),
@@ -308,11 +288,14 @@ class KokoroBar(rumps.App):
             "pronunciations": pron_entries,
             "pronunciation_rules": pron_rules,
             "api_token": ensure_api_token(),
+            "login_item_enabled": is_login_item_enabled(),
         }
 
     def open_settings(self, _):
         open_settings_window(
             modes=MODES,
+            cjk_modes=CJK_MODES,
+            cjk_han_defaults=CJK_HAN_DEFAULTS,
             speeds=SPEEDS,
             min_speed=MIN_SPEED,
             max_speed=MAX_SPEED,
@@ -323,6 +306,8 @@ class KokoroBar(rumps.App):
             auto_mute_labels=self.auto_mute_labels,
             get_state=self._settings_state,
             on_set_mode=self.set_mode_key,
+            on_set_cjk_mode=self.set_cjk_mode_key,
+            on_set_cjk_han_default=self.set_cjk_han_default_key,
             on_set_voice=self.set_voice_name,
             on_preview_voice=self.preview_voice,
             on_set_speed=self.set_speed_value,
@@ -343,6 +328,7 @@ class KokoroBar(rumps.App):
             on_rotate_token=lambda: self.rotate_token(None),
             on_reveal_extension=lambda: self.reveal_chrome_extension(None),
             on_install_plugin=lambda: self.install_plugin(None),
+            on_set_login_item=self.set_login_item if self.embedded else None,
         )
 
     def set_pronunciation_rule(self, rule: str, enabled: bool):
@@ -606,6 +592,14 @@ class KokoroBar(rumps.App):
         self.post("settings_set", mode=key)
         self.refresh(None)
 
+    def set_cjk_mode_key(self, key: str):
+        self.post("settings_set", cjk_mode=key)
+        self.refresh(None)
+
+    def set_cjk_han_default_key(self, key: str):
+        self.post("settings_set", cjk_han_default=key)
+        self.refresh(None)
+
     def set_speed_value(self, speed: float):
         clamped = max(MIN_SPEED, min(MAX_SPEED, round(float(speed), 2)))
         self.post("settings_set", speed=clamped)
@@ -709,14 +703,16 @@ class KokoroBar(rumps.App):
             log.exception("Failed to rotate API token")
             rumps.notification("Kokoro", "Could not rotate token", str(exc))
 
-    def toggle_login_item(self, _):
-        target = not is_login_item_enabled()
+    def set_login_item(self, enabled: bool):
         try:
-            state = set_login_item_enabled(target, executable_path=get_app_executable())
-            self.login_item.state = state
+            set_login_item_enabled(bool(enabled), executable_path=get_app_executable())
+            refresh_settings_window()
         except Exception as exc:
             log.exception("Failed to update Launch at Login")
             rumps.notification("Kokoro", "Launch at Login failed", str(exc))
+
+    def toggle_login_item(self, _):
+        self.set_login_item(not is_login_item_enabled())
 
     def restart(self, _):
         if self.server_manager is not None:

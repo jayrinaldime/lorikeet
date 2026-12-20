@@ -1,10 +1,10 @@
 # Epic 18: CJK (Chinese & Japanese) Text Handling & Voices
 
-- **Status:** Idea
+- **Status:** Done
 - **Priority:** Medium
 - **Phase:** 2
-- **Roadmap:** [`roadmap/cjk-language-support.md`](../../roadmap/cjk-language-support.md)
-- **Dependencies:** None (reuses existing weight-sharing `get_pipeline()` cache in [`src/kokoro_voice/controllers/server.py`](../../src/kokoro_voice/controllers/server.py) and `VOICES` in [`src/kokoro_voice/models/settings.py`](../../src/kokoro_voice/models/settings.py))
+- **Roadmap:** [`roadmap/done/cjk-language-support.md`](../../../roadmap/done/cjk-language-support.md)
+- **Dependencies:** None (reuses existing weight-sharing `get_pipeline()` cache in [`src/kokoro_voice/controllers/server.py`](../../../src/kokoro_voice/controllers/server.py) and `VOICES` in [`src/kokoro_voice/models/settings.py`](../../../src/kokoro_voice/models/settings.py))
 
 ## Goal
 Handle Chinese and Japanese text cleanly across all speech sources (especially mixed-language web pages and Reddit threads sent via the Chrome extension):
@@ -12,7 +12,8 @@ Handle Chinese and Japanese text cleanly across all speech sources (especially m
 - **Skip altogether (`cjk_mode: "skip"`):** omit CJK runs cleanly and tidy up leftover punctuation/whitespace — both as a user preference and as an automatic fallback if `misaki[ja]`/`misaki[zh]` are not installed, so English pipelines stop repeating *"Chinese character"* per glyph.
 
 ## Technical Design
-- **Dependencies (`pyproject.toml`):** add optional extras (or default deps) for `misaki[ja]` and `misaki[zh]` (`fugashi`, `unidic-lite`, `pypinyin`, `jieba`, etc.) — `kokoro==0.9.4` and `misaki==0.9.4` are already installed.
+- **Dependencies (`pyproject.toml`):** add optional extras (`cjk = ["misaki[ja]", "misaki[zh]"]`) — `kokoro==0.9.4` and `misaki==0.9.4` are already installed.
+  - **Note (Japanese dictionary):** `misaki[ja]` pulls in `fugashi` + `unidic`, which **does not** bundle the MeCab dictionary (`unidic/dicdir/mecabrc`). Users must run `python -m unidic download` (~526 MB) once per environment (repo `.venv`, `~/.local/share/kokoro-tts/.venv`, or `/Applications/KokoroVoice.app/Contents/Resources/venv`) before Japanese (`j`) synthesis will work; otherwise it triggers the missing-dependency placeholder fallback (`"Japanese text"`).
 - **Settings (`src/kokoro_voice/models/settings.py`):**
   - Add `cjk_mode` (`"auto"` | `"skip"`, default `"auto"`) to `DEFAULTS`.
   - Add Japanese (`jf_*`, `jm_*`) and Mandarin Chinese (`zf_*`, `zm_*`) voices to `VOICES` (and optionally per-language default voice keys, e.g., `ja_voice`, `zh_voice`).

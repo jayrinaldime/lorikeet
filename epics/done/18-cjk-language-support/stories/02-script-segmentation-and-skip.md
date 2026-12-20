@@ -14,10 +14,10 @@ As a user reading mixed-language pages (like Reddit threads), I want text cleanl
   - Tidy up empty parentheses (e.g. `()`), repeated spaces, and stray leading/trailing punctuation.
 
 ## Acceptance Criteria
-- [ ] Pure English text returns a single `"default"` segment unchanged.
-- [ ] Mixed English + Chinese and English + Japanese sentences split accurately into ordered segments.
-- [ ] `strip_cjk()` removes all CJK glyphs and leaves clean, readable English punctuation and spacing.
-- [ ] CJK-only input in `skip` mode returns an empty string (skipped silently without error).
+- [x] Pure English text returns a single `"default"` segment unchanged.
+- [x] Mixed English + Chinese and English + Japanese sentences split accurately into ordered segments.
+- [x] `strip_cjk()` removes all CJK glyphs and leaves clean, readable English punctuation and spacing.
+- [x] CJK-only input in `skip` mode returns an empty string (skipped silently without error).
 
 ## Tests
 - Parameterized unit tests in `tests/` covering English-only, Chinese-only, Japanese Kana+Kanji, mixed Reddit-style sentences, and empty-parens/punctuation cleanup.

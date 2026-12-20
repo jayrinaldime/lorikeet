@@ -22,6 +22,13 @@ case "$1" in
             kc settings_set "{\"voice\":\"$2\"}" ;;
   speed)    [[ "$2" =~ ^[0-9]+(\.[0-9]+)?$ ]] || { echo "usage: kokoro speed <0.5-2.5>"; exit 1; }
             kc settings_set "{\"speed\":$2}" ;;
+  cjk)      case "$2" in
+              auto|skip) kc settings_set "{\"cjk_mode\":\"$2\"}" ;;
+              han)
+                [ "$3" = ja ] || [ "$3" = zh ] || { echo "usage: kokoro cjk han ja|zh"; exit 1; }
+                kc settings_set "{\"cjk_han_default\":\"$3\"}" ;;
+              *) echo "usage: kokoro cjk auto|skip | cjk han ja|zh"; exit 1 ;;
+            esac ;;
   say)      shift
             if [ "$1" = "--clipboard" ] || [ "$1" = "-c" ]; then
               pbpaste | "$RT/.venv/bin/python" -c '
@@ -187,7 +194,7 @@ usage: kokoro <command>
   mute | unmute | skip (stop audio + clear queue) | clear (drop queue only)
   pause | resume | toggle-pause
   history | replay [n]
-  mode summary|full | voice <name> | speed <0.5-2.5>
+  mode summary|full | voice <name> | speed <0.5-2.5> | cjk auto|skip | cjk han ja|zh
   say <text> | say --clipboard | say --stdin
   token [--rotate]
   pronounce enable <word> | disable <word> | edit

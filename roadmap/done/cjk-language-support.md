@@ -1,6 +1,6 @@
 # CJK (Chinese & Japanese) Text Handling & Voices
 
-- **Status:** Idea
+- **Status:** Done
 - **Priority:** Medium
 
 ## Problem / Goal

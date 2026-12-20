@@ -11,6 +11,85 @@ FULL_MAX_CHARS = 6000
 HISTORY_PREVIEW_CHARS = 80
 SPEAK_TAG = re.compile(r"<speak>(.*?)</speak>", re.S | re.I)
 
+_KANA = r"\u3040-\u309F\u30A0-\u30FF\u31F0-\u31FF\uFF65-\uFF9F"
+_HAN = r"\u3005-\u3007\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF"
+_CJK_PUNCT = (
+    r"\u3000-\u3004\u3008-\u303F\uFF01-\uFF0F\uFF1A-\uFF20\uFF3B-\uFF40\uFF5B-\uFF64"
+)
+_CJK_CORE = _KANA + _HAN
+_KANA_RE = re.compile(f"[{_KANA}]")
+_CJK_SPAN_RE = re.compile(
+    f"[{_CJK_CORE}](?:[{_CJK_CORE}{_CJK_PUNCT}]|\\s+(?=[{_CJK_CORE}{_CJK_PUNCT}]))*"
+)
+_CJK_ALL_RE = re.compile(f"[{_CJK_CORE}{_CJK_PUNCT}]+")
+
+
+def segment_by_script(text: str, han_default: str = "ja") -> list[tuple[str, str]]:
+    """Split text into ordered ``(lang, segment)`` runs.
+
+    ``lang`` is one of ``"default"``, ``"ja"``, or ``"zh"``.
+    - Runs containing Hiragana or Katakana (and adjacent Han/CJK punctuation)
+      classify as ``"ja"``.
+    - Han-only runs classify as ``han_default`` (``"ja"`` or ``"zh"``).
+    - Pure non-CJK text returns a single ``("default", text)`` segment unchanged.
+    """
+    if not text:
+        return []
+    han_lang = han_default if han_default in ("ja", "zh") else "ja"
+    matches = list(_CJK_SPAN_RE.finditer(text))
+    if not matches:
+        return [("default", text)]
+
+    segments: list[tuple[str, str]] = []
+    pos = 0
+    for match in matches:
+        start, end = match.span()
+        if start > pos:
+            segments.append(("default", text[pos:start]))
+        span = match.group(0)
+        lang = "ja" if _KANA_RE.search(span) else han_lang
+        segments.append((lang, span))
+        pos = end
+    if pos < len(text):
+        segments.append(("default", text[pos:]))
+
+    # Merge adjacent runs with the same language tag.
+    merged: list[tuple[str, str]] = []
+    for lang, seg in segments:
+        if merged and merged[-1][0] == lang:
+            merged[-1] = (lang, merged[-1][1] + seg)
+        else:
+            merged.append((lang, seg))
+    return merged
+
+
+def strip_cjk(text: str) -> str:
+    """Remove CJK characters and punctuation, tidying leftover brackets and spacing."""
+    if not text:
+        return ""
+    out = _CJK_ALL_RE.sub(" ", text)
+    # Collapse empty brackets/parens created by stripping CJK content.
+    prev = None
+    while prev != out:
+        prev = out
+        out = re.sub(r"\(\s*[,;:\s]*\)", " ", out)
+        out = re.sub(r"\[\s*[,;:\s]*\]", " ", out)
+        out = re.sub(r"\{\s*[,;:\s]*\}", " ", out)
+        out = re.sub(r'"\s*"', " ", out)
+        out = re.sub(r"'\s*'", " ", out)
+    # Tidy spacing and repeated/stray punctuation.
+    out = re.sub(r"\s+", " ", out)
+    out = re.sub(r"\s+([,.;:!?])", r"\1", out)
+    out = re.sub(r"([,;:])\s*([,;:])+", r"\1", out)
+    out = re.sub(r"([,.;:!?])\s*([.!?])", r"\2", out)
+    out = re.sub(r"^\s*[,;:\-–—]+\s*", "", out)
+    out = re.sub(r"\s*[,;:\-–—]+\s*$", "", out)
+    out = out.strip()
+    # If only punctuation/symbols remain, treat as empty.
+    if not re.search(r"\w", out):
+        return ""
+    return out
+
 
 def clean_text(text: str) -> str:
     """Strip markdown so it sounds natural when spoken."""

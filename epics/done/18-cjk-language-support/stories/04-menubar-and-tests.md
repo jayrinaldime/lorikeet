@@ -12,9 +12,9 @@ As a user, I want to toggle between reading Japanese/Chinese aloud (**Auto**) an
 - Ensure `deploy/kokoro` supports getting/setting `cjk_mode` alongside existing settings.
 
 ## Acceptance Criteria
-- [ ] Users can switch between `auto` and `skip` live from the menu bar.
-- [ ] Selected `cjk_mode` persists across server restarts via `~/.kokoro-tts/settings.json`.
-- [ ] Unit tests cover the new setting handler and menu state wiring.
+- [x] Users can switch between `auto` and `skip` live from the menu bar.
+- [x] Selected `cjk_mode` persists across server restarts via `~/.kokoro-tts/settings.json`.
+- [x] Unit tests cover the new setting handler and menu state wiring.
 - [ ] Manual smoke check passes on the `r/AskAChinese` Reddit thread via the Chrome extension in both `auto` and `skip` modes.
 
 ## Tests

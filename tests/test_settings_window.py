@@ -94,6 +94,7 @@ def test_settings_state_snapshot(tmp_path):
     assert state["auto_muted_reasons"] == ["mic"]
     assert state["pronunciations"] == [("kubectl", "cube c t l", True)]
     assert state["pronunciation_rules"]["citations"] is True
+    assert isinstance(state["login_item_enabled"], bool)
 
 
 def test_menubar_setters_delegate_and_persist(tmp_path):
@@ -178,5 +179,7 @@ def test_menubar_has_settings_item_without_legacy_submenus():
             "Menu bar icon",
             "Hotkeys",
             "Auto-mute",
+            "Integrations",
+            "Launch at Login",
         ):
             assert moved not in titles

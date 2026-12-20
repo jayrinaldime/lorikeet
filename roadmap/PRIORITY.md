@@ -7,7 +7,7 @@ Unimplemented features ordered by **priority**, **daily impact**, **effort**, an
 9. [ ] **[Smarter Whole-Reply Filtering](smart-whole-reply-filtering.md)** (`Medium`, small)
    - Collapse noisy code blocks, stack traces, JSON blobs, long paths, and URLs in whole-reply mode.
 
-18. [ ] **[CJK (Chinese & Japanese) Text Handling & Voices](cjk-language-support.md)** (`Medium`, medium)
+18. [x] **[CJK (Chinese & Japanese) Text Handling & Voices](done/cjk-language-support.md)** (`Medium`, medium)
     - Support Kokoro's native `j` (Japanese) and `z` (Mandarin Chinese) pipelines via script-based auto-switching on mixed-language text (e.g., Reddit threads via the Chrome extension).
     - Add a user-selectable **skip CJK** mode (`auto` vs. `skip`) to omit Japanese/Chinese altogether when preferred — and as an automatic fallback when `misaki[ja]`/`misaki[zh]` aren't installed so English pipelines stop repeating *"Chinese character"*.
 

@@ -204,6 +204,10 @@ class SettingsWindow:
         on_clear_hotkey: Callable[[str], None],
         on_reset_hotkeys: Callable[[], None],
         on_set_auto_mute: Callable[[str, bool], None],
+        cjk_modes: dict[str, str] | None = None,
+        cjk_han_defaults: dict[str, str] | None = None,
+        on_set_cjk_mode: Callable[[str], None] | None = None,
+        on_set_cjk_han_default: Callable[[str], None] | None = None,
         pronunciation_rule_labels: dict[str, str] | None = None,
         on_set_pronunciation_rule: Callable[[str, bool], None] | None = None,
         on_toggle_pronunciation: Callable[[str, bool], None] | None = None,
@@ -215,6 +219,7 @@ class SettingsWindow:
         on_rotate_token: Callable[[], None] | None = None,
         on_reveal_extension: Callable[[], None] | None = None,
         on_install_plugin: Callable[[], None] | None = None,
+        on_set_login_item: Callable[[bool], None] | None = None,
         on_close: Callable[[], None] | None = None,
     ):
         self._modes = modes
@@ -237,6 +242,12 @@ class SettingsWindow:
         self._on_clear_hotkey = on_clear_hotkey
         self._on_reset_hotkeys = on_reset_hotkeys
         self._on_set_auto_mute = on_set_auto_mute
+        self._cjk_modes = cjk_modes or {}
+        self._cjk_mode_keys = list(self._cjk_modes.keys())
+        self._cjk_han_defaults = cjk_han_defaults or {}
+        self._cjk_han_keys = list(self._cjk_han_defaults.keys())
+        self._on_set_cjk_mode = on_set_cjk_mode
+        self._on_set_cjk_han_default = on_set_cjk_han_default
         self._pronunciation_rule_labels = pronunciation_rule_labels or {}
         self._on_set_pronunciation_rule = on_set_pronunciation_rule
         self._on_toggle_pronunciation = on_toggle_pronunciation
@@ -248,6 +259,7 @@ class SettingsWindow:
         self._on_rotate_token = on_rotate_token
         self._on_reveal_extension = on_reveal_extension
         self._on_install_plugin = on_install_plugin
+        self._on_set_login_item = on_set_login_item
         self._on_close = on_close
 
         self._targets: list[Any] = []
@@ -323,8 +335,8 @@ class SettingsWindow:
         view = NSView.alloc().initWithFrame_(NSMakeRect(0, 0, _TAB_W, _TAB_H))
 
         # What to speak
-        view.addSubview_(_label("What to speak", (20, 318, 120, 22), bold=True))
-        seg = NSSegmentedControl.alloc().initWithFrame_(NSMakeRect(150, 315, 290, 26))
+        view.addSubview_(_label("What to speak", (20, 323, 120, 22), bold=True))
+        seg = NSSegmentedControl.alloc().initWithFrame_(NSMakeRect(150, 320, 290, 26))
         seg.setSegmentCount_(len(self._mode_keys))
         seg_width = 290.0 / max(1, len(self._mode_keys))
         for idx, key in enumerate(self._mode_keys):
@@ -335,24 +347,24 @@ class SettingsWindow:
         view.addSubview_(seg)
 
         # Voice
-        view.addSubview_(_label("Voice", (20, 272, 120, 22), bold=True))
+        view.addSubview_(_label("Voice", (20, 287, 120, 22), bold=True))
         popup = NSPopUpButton.alloc().initWithFrame_pullsDown_(
-            NSMakeRect(150, 268, 210, 26), False
+            NSMakeRect(150, 284, 210, 26), False
         )
         popup.setAutoenablesItems_(False)
         self._keep_value_target(popup, self._handle_voice_changed)
         self._voice_popup = popup
         view.addSubview_(popup)
 
-        preview_btn = NSButton.alloc().initWithFrame_(NSMakeRect(368, 268, 72, 26))
+        preview_btn = NSButton.alloc().initWithFrame_(NSMakeRect(368, 284, 72, 26))
         preview_btn.setTitle_("Preview")
         preview_btn.setBezelStyle_(NSBezelStyleRounded)
         self._keep_button_target(preview_btn, self._on_preview_voice)
         view.addSubview_(preview_btn)
 
         # Speed
-        view.addSubview_(_label("Speed", (20, 224, 120, 22), bold=True))
-        slider = NSSlider.alloc().initWithFrame_(NSMakeRect(150, 224, 225, 22))
+        view.addSubview_(_label("Speed", (20, 250, 120, 22), bold=True))
+        slider = NSSlider.alloc().initWithFrame_(NSMakeRect(150, 250, 225, 22))
         slider.setMinValue_(self._min_speed)
         slider.setMaxValue_(self._max_speed)
         slider.setContinuous_(False)
@@ -361,7 +373,7 @@ class SettingsWindow:
         view.addSubview_(slider)
 
         self._speed_label = _label(
-            "1×", (382, 224, 58, 22), size=13.0, bold=True, align=NSTextAlignmentRight
+            "1×", (382, 250, 58, 22), size=13.0, bold=True, align=NSTextAlignmentRight
         )
         view.addSubview_(self._speed_label)
 
@@ -370,7 +382,7 @@ class SettingsWindow:
         gap = 5
         for idx, sp in enumerate(self._speeds):
             x = 150 + idx * (btn_w + gap)
-            btn = NSButton.alloc().initWithFrame_(NSMakeRect(x, 188, btn_w, 26))
+            btn = NSButton.alloc().initWithFrame_(NSMakeRect(x, 218, btn_w, 24))
             btn.setTitle_(format_speed_label(sp))
             btn.setBezelStyle_(NSBezelStyleRounded)
             btn.setButtonType_(NSButtonTypePushOnPushOff)
@@ -378,21 +390,53 @@ class SettingsWindow:
             self._speed_buttons[sp] = btn
             view.addSubview_(btn)
 
-        view.addSubview_(_separator((20, 172, 420, 1)))
+        # CJK text mode
+        self._cjk_mode_seg = None
+        if self._cjk_mode_keys:
+            view.addSubview_(_label("CJK text", (20, 183, 120, 22), bold=True))
+            cjk_seg = NSSegmentedControl.alloc().initWithFrame_(
+                NSMakeRect(150, 180, 290, 26)
+            )
+            cjk_seg.setSegmentCount_(len(self._cjk_mode_keys))
+            cjk_w = 290.0 / max(1, len(self._cjk_mode_keys))
+            for idx, key in enumerate(self._cjk_mode_keys):
+                cjk_seg.setLabel_forSegment_(self._cjk_modes[key], idx)
+                cjk_seg.setWidth_forSegment_(cjk_w, idx)
+            self._keep_value_target(cjk_seg, self._handle_cjk_mode_changed)
+            self._cjk_mode_seg = cjk_seg
+            view.addSubview_(cjk_seg)
+
+        # Han / Kanji default language
+        self._cjk_han_seg = None
+        if self._cjk_han_keys:
+            view.addSubview_(_label("Han / Kanji", (20, 151, 120, 22), bold=True))
+            han_seg = NSSegmentedControl.alloc().initWithFrame_(
+                NSMakeRect(150, 148, 290, 26)
+            )
+            han_seg.setSegmentCount_(len(self._cjk_han_keys))
+            han_w = 290.0 / max(1, len(self._cjk_han_keys))
+            for idx, key in enumerate(self._cjk_han_keys):
+                han_seg.setLabel_forSegment_(self._cjk_han_defaults[key], idx)
+                han_seg.setWidth_forSegment_(han_w, idx)
+            self._keep_value_target(han_seg, self._handle_cjk_han_changed)
+            self._cjk_han_seg = han_seg
+            view.addSubview_(han_seg)
+
+        view.addSubview_(_separator((20, 138, 420, 1)))
 
         # Menu bar icon
-        view.addSubview_(_label("Menu bar icon", (20, 134, 120, 22), bold=True))
+        view.addSubview_(_label("Menu bar icon", (20, 108, 120, 22), bold=True))
         self._icon_buttons: dict[str, NSButton] = {}
         cols = 5
         icon_w = 54
-        icon_h = 40
+        icon_h = 34
         icon_gap_x = 5
-        icon_gap_y = 6
+        icon_gap_y = 4
         for idx, (label, sym_name) in enumerate(self._icon_choices.items()):
             row = idx // cols
             col = idx % cols
             x = 150 + col * (icon_w + icon_gap_x)
-            y = 114 - row * (icon_h + icon_gap_y)
+            y = 94 - row * (icon_h + icon_gap_y)
             btn = NSButton.alloc().initWithFrame_(NSMakeRect(x, y, icon_w, icon_h))
             btn.setBezelStyle_(NSBezelStyleRounded)
             btn.setButtonType_(NSButtonTypePushOnPushOff)
@@ -409,21 +453,28 @@ class SettingsWindow:
 
         self._icon_caption = _label(
             "",
-            (150, 44, 290, 18),
+            (150, 36, 290, 18),
             size=11.5,
             color=NSColor.secondaryLabelColor(),
         )
         view.addSubview_(self._icon_caption)
 
-        # Playback interrupt toggle
-        interrupt_cb = NSButton.alloc().initWithFrame_(NSMakeRect(20, 14, 420, 22))
+        # Playback interrupt & Launch at Login toggles
+        interrupt_cb = NSButton.alloc().initWithFrame_(NSMakeRect(20, 10, 275, 22))
         interrupt_cb.setButtonType_(NSButtonTypeSwitch)
-        interrupt_cb.setTitle_(
-            "Interrupt playback when speaking selection or clipboard"
-        )
+        interrupt_cb.setTitle_("Interrupt on selection / clipboard")
         self._keep_value_target(interrupt_cb, self._handle_interrupt_toggled)
         self._interrupt_cb = interrupt_cb
         view.addSubview_(interrupt_cb)
+
+        self._login_item_cb = None
+        if self._on_set_login_item is not None:
+            login_cb = NSButton.alloc().initWithFrame_(NSMakeRect(305, 10, 140, 22))
+            login_cb.setButtonType_(NSButtonTypeSwitch)
+            login_cb.setTitle_("Launch at Login")
+            self._keep_value_target(login_cb, self._handle_login_item_toggled)
+            self._login_item_cb = login_cb
+            view.addSubview_(login_cb)
 
         return view
 
@@ -814,6 +865,18 @@ class SettingsWindow:
         for sp, btn in self._speed_buttons.items():
             btn.setState_(1 if abs(speed - sp) < 0.01 else 0)
 
+        if self._cjk_mode_seg is not None:
+            cjk_mode = state.get("cjk_mode", "auto")
+            if cjk_mode in self._cjk_mode_keys:
+                self._cjk_mode_seg.setSelectedSegment_(
+                    self._cjk_mode_keys.index(cjk_mode)
+                )
+
+        if self._cjk_han_seg is not None:
+            cjk_han = state.get("cjk_han_default", "ja")
+            if cjk_han in self._cjk_han_keys:
+                self._cjk_han_seg.setSelectedSegment_(self._cjk_han_keys.index(cjk_han))
+
         icon_name = state.get("icon_name", "")
         for sym_name, btn in self._icon_buttons.items():
             btn.setState_(1 if sym_name == icon_name else 0)
@@ -823,6 +886,10 @@ class SettingsWindow:
         )
 
         self._interrupt_cb.setState_(1 if state.get("selection_interrupt", True) else 0)
+        if self._login_item_cb is not None:
+            self._login_item_cb.setState_(
+                1 if state.get("login_item_enabled", False) else 0
+            )
 
         active_hotkeys = state.get("hotkeys") or {}
         for name, btn in self._hotkey_buttons.items():
@@ -853,6 +920,19 @@ class SettingsWindow:
         if 0 <= idx < len(self._mode_keys):
             self._on_set_mode(self._mode_keys[idx])
 
+    def _handle_cjk_mode_changed(self, sender) -> None:
+        idx = int(sender.selectedSegment())
+        if 0 <= idx < len(self._cjk_mode_keys) and self._on_set_cjk_mode is not None:
+            self._on_set_cjk_mode(self._cjk_mode_keys[idx])
+
+    def _handle_cjk_han_changed(self, sender) -> None:
+        idx = int(sender.selectedSegment())
+        if (
+            0 <= idx < len(self._cjk_han_keys)
+            and self._on_set_cjk_han_default is not None
+        ):
+            self._on_set_cjk_han_default(self._cjk_han_keys[idx])
+
     def _handle_voice_changed(self, sender) -> None:
         item = sender.selectedItem()
         if item is None:
@@ -869,6 +949,10 @@ class SettingsWindow:
 
     def _handle_interrupt_toggled(self, sender) -> None:
         self._on_set_selection_interrupt(bool(sender.state()))
+
+    def _handle_login_item_toggled(self, sender) -> None:
+        if self._on_set_login_item is not None:
+            self._on_set_login_item(bool(sender.state()))
 
     def _handle_auto_mute_toggled(self, key: str, sender) -> None:
         self._on_set_auto_mute(key, bool(sender.state()))

@@ -26,7 +26,6 @@ See [PRIORITY.md](PRIORITY.md) for the phased implementation order.
 
 ### Speech Quality & Context
 - [Smarter Whole-Reply Filtering](smart-whole-reply-filtering.md) — Collapse noisy code blocks, stack traces, JSON blobs, long paths, and URLs in whole-reply mode.
-- [CJK (Chinese & Japanese) Text Handling & Voices](cjk-language-support.md) — Stop English pipelines from repeating *"Chinese character"* on CJK text, and optionally auto-switch to Kokoro's Japanese (`j`) and Chinese (`z`) pipelines.
 
 ### Export, Integrations & Packaging
 - [Save Spoken Text / Selection as MP3](save-to-mp3.md) — Export a highlighted passage or reply as an MP3 using the existing audiobook pipeline.
