@@ -94,6 +94,38 @@ from kokoro_client import call
 print(json.dumps(call("replay", index=int(sys.argv[1]))))
 ' "$IDX"
     ;;
+  token)
+    shift
+    TOKEN_FILE="${KOKORO_TOKEN:-$HOME/.kokoro-tts/token}"
+    if [ "$1" = "--rotate" ]; then
+      "$RT/.venv/bin/python" -c '
+import os, secrets, sys
+from pathlib import Path
+path = Path(sys.argv[1])
+path.parent.mkdir(parents=True, exist_ok=True)
+os.chmod(path.parent, 0o700)
+token = secrets.token_urlsafe(32)
+fd = os.open(str(path), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+try:
+    os.write(fd, (token + "\n").encode("utf-8"))
+finally:
+    os.close(fd)
+os.chmod(path, 0o600)
+print(token)
+' "$TOKEN_FILE"
+      launchctl kickstart -k "$DOMAIN/$LABEL" 2>/dev/null || true
+    elif [ -z "$1" ]; then
+      if [ ! -s "$TOKEN_FILE" ]; then
+        echo "token file not found at $TOKEN_FILE (run 'kokoro token --rotate' or start the service)" >&2
+        exit 1
+      fi
+      chmod 600 "$TOKEN_FILE"
+      cat "$TOKEN_FILE"
+    else
+      echo "usage: kokoro token [--rotate]" >&2
+      exit 1
+    fi
+    ;;
   pronounce)
     shift
     DICT="${KOKORO_PRONUNCIATIONS:-$HOME/.kokoro-tts/pronunciations.yaml}"
@@ -157,6 +189,7 @@ usage: kokoro <command>
   history | replay [n]
   mode summary|full | voice <name> | speed <0.5-2.5>
   say <text> | say --clipboard | say --stdin
+  token [--rotate]
   pronounce enable <word> | disable <word> | edit
 EOF
   ;;

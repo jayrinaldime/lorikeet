@@ -82,7 +82,25 @@ Assign distinct voices by origin in `~/.kokoro-tts/settings.json` (resolution pr
 kokoro settings_set '{"voice_sources":{"reply":"af_heart","clipboard":"bm_george","cli":"am_adam"}}'
 ```
 
-Supported sources sent by built-in clients: `reply` (`speak_hook.py`), `selection` and `clipboard` (`menubar.py` / CLI), `cli` (`kokoro say`), and `extension` (reserved for Chrome extension).
+Supported sources sent by built-in clients: `reply` (`speak_hook.py`), `selection` and `clipboard` (`menubar.py` / CLI), `cli` (`kokoro say`), and `extension` (Chrome extension).
+
+### Chrome Extension (Read Web Pages Aloud)
+The service also runs a loopback-only HTTP listener on `127.0.0.1:18765` (configurable via `KOKORO_HTTP_PORT`) secured with a Bearer token stored in `~/.kokoro-tts/token` (`0600`) and no permissive CORS headers.
+
+1. Open `chrome://extensions`, enable **Developer mode**, click **Load unpacked**, and select the `extension/` folder.
+2. Print your API token:
+   ```bash
+   kokoro token
+   ```
+3. Click the **Kokoro Voice** extension icon, paste the token, and click **Save & check** (status turns **Connected**).
+4. Right-click any page or selection and choose **Read selection with Kokoro** or **Read page with Kokoro**, or use the toolbar popup. Chrome respects the global mute switch.
+
+Rotate the token at any time (invalidating the old one after restart):
+```bash
+kokoro token --rotate
+```
+
+See [docs/CHROME_EXTENSION_INSTALL.md](docs/CHROME_EXTENSION_INSTALL.md) for the full Chrome setup and troubleshooting guide.
 
 ### Custom Pronunciation Dictionary
 Create/edit `~/.kokoro-tts/pronunciations.yaml` (shared by `server.py`, `epub2audio.py`, and `pdf2audio.py`):
@@ -106,6 +124,7 @@ kokoro mode summary|full
 kokoro voice <name>                  # e.g. af_heart, am_adam, bf_emma
 kokoro speed <0.5-2.5>
 kokoro say "text" | say --clipboard | say --stdin
+kokoro token [--rotate]
 kokoro pronounce edit | enable <word> | disable <word>
 ```
 
@@ -141,7 +160,7 @@ Details in [docs/DESIGN.md](docs/DESIGN.md). Requirements in [docs/PRD.md](docs/
 
 | Path | Purpose |
 |---|---|
-| `server.py` | Service: model, FIFO queue engine, pause/resume, history/replay, per-source voices, runtime auto-mute, Unix-socket server |
+| `server.py` | Service: model, FIFO queue engine, pause/resume, history/replay, per-source voices, runtime auto-mute, Unix-socket & loopback HTTP servers |
 | `kokoro_client.py` | Socket client shared by hook, menu bar, and CLI |
 | `speak_hook.py` | Antigravity `Stop` hook: skips muted/subagent/duplicate turns and sends the reply |
 | `menubar.py` | Menu bar app (`rumps` + SF Symbols, badge, recorder UI, auto-mute submenu) |
@@ -160,6 +179,7 @@ Details in [docs/DESIGN.md](docs/DESIGN.md). Requirements in [docs/PRD.md](docs/
 | `deploy/*.plist` | LaunchAgent definitions |
 | `deploy/plugin/` | Antigravity plugin (manifest, hook config, rule) |
 | `deploy/services/` | macOS Quick Action (`Speak with Kokoro.workflow`) |
+| `extension/` | Manifest V3 Chrome extension (popup, context menus, article extractor) |
 | `tests/` | `pytest` unit and mocked engine/socket integration test suite |
 | `docs/` | PRD, design, permissions guide, packaging & extension plans |
 
@@ -173,6 +193,7 @@ Details in [docs/DESIGN.md](docs/DESIGN.md). Requirements in [docs/PRD.md](docs/
 | `~/.kokoro-tts/pronunciations.yaml` | Custom pronunciation dictionary (optional) |
 | `~/.kokoro-tts/last_reply_hash` | Hash of last spoken reply (for deduplication) |
 | `~/.kokoro-tts/kokoro.sock` | Service socket (`0600`, exists while the service runs) |
+| `~/.kokoro-tts/token` | Bearer token (`0600`) for the loopback HTTP listener / Chrome extension |
 | `~/Library/LaunchAgents/com.user.kokoro-{tts,menubar}.plist` | Login services |
 | `~/Library/Logs/kokoro-tts.log`, `kokoro-menubar.log` | Logs |
 | `~/Library/Services/Speak with Kokoro.workflow` | macOS Quick Action Service |

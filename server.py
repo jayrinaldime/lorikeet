@@ -1,7 +1,9 @@
+import hmac
 import json
 import os
 import queue
 import re
+import secrets
 import signal
 import socket
 import socketserver
@@ -12,7 +14,9 @@ import tempfile
 import threading
 import time
 from collections import deque
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import numpy as np
 import soundfile as sf
@@ -25,6 +29,11 @@ SETTINGS_PATH = Path.home() / ".kokoro-tts" / "settings.json"
 SOCKET_PATH = Path(
     os.environ.get("KOKORO_SOCK") or Path.home() / ".kokoro-tts" / "kokoro.sock"
 )
+TOKEN_PATH = Path(
+    os.environ.get("KOKORO_TOKEN") or Path.home() / ".kokoro-tts" / "token"
+)
+HTTP_HOST = "127.0.0.1"
+HTTP_PORT = int(os.environ.get("KOKORO_HTTP_PORT") or "18765")
 MAX_REQUEST_BYTES = 1_000_000  # one request line; a full reply is far smaller
 DEFAULTS = {
     "voice": "af_heart",
@@ -682,6 +691,127 @@ class Server(socketserver.ThreadingUnixStreamServer):
     daemon_threads = True
 
 
+# ---------- loopback HTTP server (Chrome extension) ----------
+def load_or_create_token(path: Path = TOKEN_PATH) -> str:
+    """Load the Bearer token from `path` (0600), creating one if missing/empty."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    os.chmod(path.parent, 0o700)
+    try:
+        existing = path.read_text().strip()
+    except FileNotFoundError:
+        existing = ""
+    if existing:
+        os.chmod(path, 0o600)
+        return existing
+    token = secrets.token_urlsafe(32)
+    fd = os.open(str(path), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    try:
+        os.write(fd, (token + "\n").encode("utf-8"))
+    finally:
+        os.close(fd)
+    os.chmod(path, 0o600)
+    return token
+
+
+class KokoroHTTPServer(ThreadingHTTPServer):
+    daemon_threads = True
+    allow_reuse_address = True
+
+
+def make_http_handler(token: str) -> type[BaseHTTPRequestHandler]:
+    class KokoroHTTPHandler(BaseHTTPRequestHandler):
+        timeout = 10
+
+        def log_message(self, format, *args):  # noqa: A002
+            return
+
+        def _send_json(self, status: int, payload: dict):
+            body = json.dumps(payload).encode("utf-8")
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def _authorized(self) -> bool:
+            auth = self.headers.get("Authorization", "")
+            scheme, _, provided = auth.partition(" ")
+            if scheme.lower() != "bearer" or not provided:
+                return False
+            return hmac.compare_digest(provided.strip(), token)
+
+        def _require_auth(self) -> bool:
+            if not self._authorized():
+                self._send_json(401, {"ok": False, "error": "unauthorized"})
+                return False
+            return True
+
+        def do_GET(self):  # noqa: N802
+            if not self._require_auth():
+                return
+            route = urlsplit(self.path).path
+            if route == "/health":
+                self._send_json(200, {"ok": True, **cmd_health({})})
+                return
+            self._send_json(404, {"ok": False, "error": "not found"})
+
+        def do_POST(self):  # noqa: N802
+            if not self._require_auth():
+                return
+            route = urlsplit(self.path).path
+            if route != "/speak":
+                self._send_json(404, {"ok": False, "error": "not found"})
+                return
+            raw_len = self.headers.get("Content-Length")
+            if raw_len is None:
+                self._send_json(411, {"ok": False, "error": "Content-Length required"})
+                return
+            try:
+                length = int(raw_len)
+            except ValueError:
+                self._send_json(400, {"ok": False, "error": "invalid Content-Length"})
+                return
+            if length < 0:
+                self._send_json(400, {"ok": False, "error": "invalid Content-Length"})
+                return
+            if length > MAX_REQUEST_BYTES:
+                self._send_json(413, {"ok": False, "error": "request too large"})
+                return
+            body = self.rfile.read(length) if length else b"{}"
+            try:
+                req = json.loads(body)
+                if not isinstance(req, dict):
+                    raise ValueError("request must be a JSON object")
+                resp = cmd_speak(req)
+            except ValueError as e:
+                self._send_json(400, {"ok": False, "error": str(e)})
+                return
+            except Exception as e:
+                print(f"http command failed: {e!r}")
+                self._send_json(500, {"ok": False, "error": f"internal error: {e}"})
+                return
+            self._send_json(200, {"ok": True, **resp})
+
+        def do_OPTIONS(self):  # noqa: N802
+            self._send_json(405, {"ok": False, "error": "method not allowed"})
+
+    return KokoroHTTPHandler
+
+
+def start_http_server(
+    token: str, host: str = HTTP_HOST, port: int = HTTP_PORT
+) -> tuple[KokoroHTTPServer, threading.Thread]:
+    if host != "127.0.0.1":
+        raise ValueError(f"HTTP listener must bind strictly to 127.0.0.1, got {host!r}")
+    http_server = KokoroHTTPServer((host, port), make_http_handler(token))
+    thread = threading.Thread(
+        target=http_server.serve_forever, daemon=True, name="kokoro-http"
+    )
+    thread.start()
+    return http_server, thread
+
+
 def remove_stale_socket(path: Path):
     """Remove a socket left behind by a crash; refuse to start if one is live."""
     try:
@@ -724,15 +854,20 @@ def main():
 
     server = bind(SOCKET_PATH)
     inode = SOCKET_PATH.stat().st_ino
+    token = load_or_create_token(TOKEN_PATH)
+    http_server, _ = start_http_server(token, HTTP_HOST, HTTP_PORT)
     threading.Thread(target=producer_loop, daemon=True).start()
     threading.Thread(target=player_loop, daemon=True).start()
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))  # launchd stop -> clean exit
     print(f"listening on {SOCKET_PATH}")
+    print(f"http listening on http://{HTTP_HOST}:{http_server.server_address[1]}")
     try:
         server.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
+        http_server.shutdown()
+        http_server.server_close()
         server.server_close()
         with play_lock:
             stop_playback()

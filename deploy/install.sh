@@ -20,6 +20,26 @@ from huggingface_hub import snapshot_download
 snapshot_download("hexgrad/Kokoro-82M", allow_patterns=["config.json", "kokoro-v1_0.pth", "voices/*.pt"])
 EOF
 
+echo "==> API token -> $HOME/.kokoro-tts/token"
+mkdir -p "$HOME/.kokoro-tts"
+chmod 700 "$HOME/.kokoro-tts"
+if [ ! -s "$HOME/.kokoro-tts/token" ]; then
+  "$RT/.venv/bin/python" - <<'EOF'
+import os, secrets
+from pathlib import Path
+path = Path.home() / ".kokoro-tts" / "token"
+token = secrets.token_urlsafe(32)
+fd = os.open(str(path), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+try:
+    os.write(fd, (token + "\n").encode("utf-8"))
+finally:
+    os.close(fd)
+os.chmod(path, 0o600)
+EOF
+else
+  chmod 600 "$HOME/.kokoro-tts/token"
+fi
+
 echo "==> launchd service"
 sed "s|__HOME__|$HOME|g" "$SRC/deploy/com.user.kokoro-tts.plist" > "$PLIST"
 launchctl bootout "$DOMAIN/com.user.kokoro-tts" 2>/dev/null || true; sleep 2

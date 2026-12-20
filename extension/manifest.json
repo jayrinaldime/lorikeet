@@ -1,0 +1,22 @@
+{
+  "manifest_version": 3,
+  "name": "Kokoro Voice Reader",
+  "version": "0.1.0",
+  "description": "Read selected text or web page articles aloud using your local Kokoro TTS service.",
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "storage",
+    "contextMenus"
+  ],
+  "host_permissions": [
+    "http://127.0.0.1/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_title": "Read with Kokoro",
+    "default_popup": "popup.html"
+  }
+}

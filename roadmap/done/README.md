@@ -18,4 +18,5 @@ When all planned features are finished, `roadmap/` should contain no remaining f
 - [Speed Up / Slow Down Hotkeys](speed-control-hotkeys.md) — Epic 11 (completed 2026-12-20)
 - [Per-Source Voices](per-source-voices.md) — Epic 12 (completed 2026-12-20)
 - [Auto-Mute (Calls, Focus & Lock Screen)](auto-mute-context.md) — Epic 13 (completed 2026-12-20)
+- [Chrome Extension (Read Web Pages Aloud)](chrome-extension.md) — Epic 15 (completed 2026-12-20)
 - [Menu Bar Hotkey Recorder UI](hotkey-recorder-ui.md) — Epic 17 (completed 2026-12-20)

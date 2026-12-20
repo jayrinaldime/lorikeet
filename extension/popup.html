@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Kokoro Voice Reader</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <main class="container">
+      <header class="header">
+        <h1>Kokoro Voice</h1>
+        <span id="status-badge" class="badge badge-idle">Checking…</span>
+      </header>
+
+      <section class="actions">
+        <button id="btn-selection" class="btn btn-primary" type="button">
+          Read selection
+        </button>
+        <button id="btn-page" class="btn btn-secondary" type="button">
+          Read page
+        </button>
+      </section>
+
+      <p id="message" class="message" role="status" aria-live="polite"></p>
+
+      <section class="settings">
+        <h2>Connection</h2>
+        <label class="field">
+          <span>API Token</span>
+          <input
+            id="token-input"
+            type="password"
+            placeholder="Paste output of: kokoro token"
+            autocomplete="off"
+          />
+        </label>
+        <label class="field">
+          <span>Port</span>
+          <input
+            id="port-input"
+            type="number"
+            min="1"
+            max="65535"
+            value="18765"
+          />
+        </label>
+        <button id="btn-save" class="btn btn-small" type="button">
+          Save &amp; check
+        </button>
+      </section>
+    </main>
+    <script src="popup.js"></script>
+  </body>
+</html>

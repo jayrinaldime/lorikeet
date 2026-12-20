@@ -9,9 +9,9 @@ As a user, I want to right-click or use the toolbar popup in Chrome to read a se
 - Store token and port in `chrome.storage.local`.
 
 ## Acceptance Criteria
-- [ ] Context menus: **Read selection with Kokoro** and **Read page with Kokoro**.
-- [ ] Popup allows entering token/port and shows connection status via `GET /health`.
-- [ ] Article extraction strips obvious navigation/chrome when reading a full page.
+- [x] Context menus: **Read selection with Kokoro** and **Read page with Kokoro**.
+- [x] Popup allows entering token/port and shows connection status via `GET /health`.
+- [x] Article extraction strips obvious navigation/chrome when reading a full page.
 
 ## Tests
 - Manual end-to-end test in Chrome.

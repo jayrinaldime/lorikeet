@@ -29,7 +29,6 @@ See [PRIORITY.md](PRIORITY.md) for the phased implementation order.
 
 ### Export, Integrations & Packaging
 - [Save Spoken Text / Selection as MP3](save-to-mp3.md) — Export a highlighted passage or reply as an MP3 using the existing audiobook pipeline.
-- [Chrome Extension (Read Web Pages Aloud)](chrome-extension.md) — Local authenticated HTTP endpoint + MV3 extension to read selections and pages aloud.
 - [macOS Drag-and-Drop `.app` / `.dmg` Packaging](macos-packaging.md) — Self-contained `KokoroVoice.app` bundle with embedded Python.
 
 ## Related docs

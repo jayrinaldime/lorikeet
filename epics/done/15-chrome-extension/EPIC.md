@@ -1,10 +1,10 @@
 # Epic 15: Chrome Extension (Read Web Pages Aloud)
 
-- **Status:** Planned
+- **Status:** Done
 - **Priority:** Medium
 - **Phase:** 3
-- **Roadmap:** [`roadmap/chrome-extension.md`](../../roadmap/chrome-extension.md)
-- **Full Spec:** [`docs/CHROME_EXTENSION_PLAN.md`](../../docs/CHROME_EXTENSION_PLAN.md)
+- **Roadmap:** [`roadmap/done/chrome-extension.md`](../../../roadmap/done/chrome-extension.md)
+- **Full Spec:** [`docs/CHROME_EXTENSION_PLAN.md`](../../../docs/CHROME_EXTENSION_PLAN.md)
 - **Dependencies:** [Epic 04](../04-pronunciation-dictionary/EPIC.md), [Epic 10](../10-tests-and-hardening/EPIC.md)
 
 ## Goal

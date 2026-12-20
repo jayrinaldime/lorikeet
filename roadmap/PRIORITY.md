@@ -62,7 +62,7 @@ Ordered by **priority**, **daily impact**, **effort**, and **dependencies**. Che
 14. [ ] **[Save Spoken Text / Selection as MP3](save-to-mp3.md)** (`Low`, medium)
     - Export text or the last reply as an MP3 reusing the existing `epub2audio.py` / `pdf2audio.py` pipeline.
 
-15. [ ] **[Chrome Extension (Read Web Pages Aloud)](chrome-extension.md)** (`Medium`, large)
+15. [x] **[Chrome Extension (Read Web Pages Aloud)](done/chrome-extension.md)** (`Medium`, large)
     - Local loopback HTTP listener with Bearer token auth (`~/.kokoro-tts/token`, `0600`) + MV3 extension under `extension/`.
     - Full spec in [`docs/CHROME_EXTENSION_PLAN.md`](../docs/CHROME_EXTENSION_PLAN.md).
 
