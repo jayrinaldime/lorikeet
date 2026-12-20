@@ -29,10 +29,21 @@ def test_flatten_voice_groups_skips_empty_and_adds_headers():
 
 
 def test_format_speed_label():
+    assert format_speed_label(0.25) == "0.25×"
+    assert format_speed_label(0.5) == "0.5×"
+    assert format_speed_label(0.75) == "0.75×"
     assert format_speed_label(1.0) == "1×"
     assert format_speed_label(1.25) == "1.25×"
     assert format_speed_label(1.5) == "1.5×"
     assert format_speed_label(2.0) == "2×"
+    assert format_speed_label(2.5) == "2.5×"
+    assert format_speed_label(3.0) == "3×"
+
+
+def test_speed_presets_and_bounds():
+    assert menubar.MIN_SPEED == 0.25
+    assert menubar.MAX_SPEED == 3.0
+    assert menubar.SPEEDS == [0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0]
 
 
 def test_format_auto_mute_status():

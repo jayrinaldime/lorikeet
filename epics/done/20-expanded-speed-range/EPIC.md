@@ -1,21 +1,21 @@
 # Epic 20: Expanded Playback Speed Range (0.25× – 3×)
 
-- **Status:** Planned
+- **Status:** Done
 - **Priority:** Medium
 - **Phase:** 2
-- **Roadmap:** [`roadmap/expanded-speed-range.md`](../../roadmap/expanded-speed-range.md)
-- **Dependencies:** [Epic 11: Speed Up / Slow Down Hotkeys](../done/11-speed-control-hotkeys/EPIC.md)
+- **Roadmap:** [`roadmap/done/expanded-speed-range.md`](../../../roadmap/done/expanded-speed-range.md)
+- **Dependencies:** [Epic 11: Speed Up / Slow Down Hotkeys](../11-speed-control-hotkeys/EPIC.md)
 
 ## Goal
 Expand playback speed presets and clamping bounds from `[0.5, 2.5]` (`1×–2×`) to `[0.25, 3.0]` (`0.25×, 0.5×, 0.75×, 1×, 1.25×, 1.5×, 1.75×, 2×, 2.5×, 3×`) so users can slow down audio for language learning (e.g., Japanese) or speed it up to `2.5×–3×` for fast skimming.
 
 ## Technical Design
 - **Model & Controller bounds:**
-  - Update `MIN_SPEED = 0.25`, `MAX_SPEED = 3.0`, and `SPEEDS = [0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0]` in [`src/kokoro_voice/controllers/menubar.py`](../../src/kokoro_voice/controllers/menubar.py).
-  - Update `clamp_speed()` in [`src/kokoro_voice/models/settings.py`](../../src/kokoro_voice/models/settings.py) to clamp to `[0.25, 3.0]` (ideally sharing constants or keeping both in sync).
+  - Update `MIN_SPEED = 0.25`, `MAX_SPEED = 3.0`, and `SPEEDS = [0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0]` in [`src/kokoro_voice/controllers/menubar.py`](../../../src/kokoro_voice/controllers/menubar.py).
+  - Update `clamp_speed()` in [`src/kokoro_voice/models/settings.py`](../../../src/kokoro_voice/models/settings.py) to clamp to `[0.25, 3.0]` (ideally sharing constants or keeping both in sync).
   - Keep `SPEED_STEP = 0.25` for hotkey nudging via `step_speed()`.
 - **Settings → General UI:**
-  - Update [`src/kokoro_voice/views/settings_window.py`](../../src/kokoro_voice/views/settings_window.py) to lay out the 10 preset buttons in two clean rows of 5 (`0.25×–1.25×` and `1.5×–3×`) since the current single row only fits 5 buttons (`x = 150..440`).
+  - Update [`src/kokoro_voice/views/settings_window.py`](../../../src/kokoro_voice/views/settings_window.py) to lay out the 10 preset buttons in two clean rows of 5 (`0.25×–1.25×` and `1.5×–3×`) since the current single row only fits 5 buttons (`x = 150..440`).
   - Adjust vertical positioning of controls below the speed buttons so nothing overlaps.
   - The slider automatically inherits `min_speed` / `max_speed`.
 

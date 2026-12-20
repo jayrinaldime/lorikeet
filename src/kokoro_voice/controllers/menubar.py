@@ -21,6 +21,7 @@ from ..models import prefs as _prefs_model
 from ..models import pronunciations
 from ..models.prefs import DEFAULT_ICON
 from ..models.prefs import PREFS_PATH as PREFS
+from ..models.settings import MAX_SPEED, MIN_SPEED
 from ..views.hotkey_recorder import record_hotkey, show_warning_alert
 from ..views.menu_icon import ICON_CHOICES, render
 from ..views.settings_window import open_settings_window, refresh_settings_window
@@ -62,10 +63,8 @@ from .selection import (
 
 log = logging.getLogger(__name__)
 
-SPEEDS = [1.0, 1.25, 1.5, 1.75, 2.0]
+SPEEDS = [0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0]
 SPEED_STEP = 0.25
-MIN_SPEED = 0.5
-MAX_SPEED = 2.5
 MODES = {"summary": "Summary only", "full": "Whole reply"}
 CJK_MODES = {"auto": "Auto (read aloud)", "skip": "Skip"}
 CJK_HAN_DEFAULTS = {"ja": "Japanese", "zh": "Chinese"}

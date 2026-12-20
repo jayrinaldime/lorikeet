@@ -1,6 +1,6 @@
 # Expanded Playback Speed Range (0.25× – 3×)
 
-- **Status:** Idea
+- **Status:** Done
 - **Priority:** Medium
 
 ## Problem / Goal

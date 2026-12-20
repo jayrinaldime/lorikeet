@@ -89,9 +89,13 @@ def save_settings(settings: dict, path: Path | None = None) -> None:
     target.write_text(json.dumps(settings, indent=2))
 
 
+MIN_SPEED = 0.25
+MAX_SPEED = 3.0
+
+
 def clamp_speed(value, fallback: float) -> float:
     if isinstance(value, (int, float)) and not isinstance(value, bool):
-        return max(0.5, min(2.5, float(value)))
+        return max(MIN_SPEED, min(MAX_SPEED, float(value)))
     return fallback
 
 

@@ -51,9 +51,9 @@ log = logging.getLogger(__name__)
 _active_window: SettingsWindow | None = None
 
 _WIN_WIDTH = 510
-_WIN_HEIGHT = 440
+_WIN_HEIGHT = 468
 _TAB_W = 460
-_TAB_H = 360
+_TAB_H = 388
 
 
 class _ValueTarget(NSObject):
@@ -335,8 +335,8 @@ class SettingsWindow:
         view = NSView.alloc().initWithFrame_(NSMakeRect(0, 0, _TAB_W, _TAB_H))
 
         # What to speak
-        view.addSubview_(_label("What to speak", (20, 323, 120, 22), bold=True))
-        seg = NSSegmentedControl.alloc().initWithFrame_(NSMakeRect(150, 320, 290, 26))
+        view.addSubview_(_label("What to speak", (20, 351, 120, 22), bold=True))
+        seg = NSSegmentedControl.alloc().initWithFrame_(NSMakeRect(150, 348, 290, 26))
         seg.setSegmentCount_(len(self._mode_keys))
         seg_width = 290.0 / max(1, len(self._mode_keys))
         for idx, key in enumerate(self._mode_keys):
@@ -347,24 +347,24 @@ class SettingsWindow:
         view.addSubview_(seg)
 
         # Voice
-        view.addSubview_(_label("Voice", (20, 287, 120, 22), bold=True))
+        view.addSubview_(_label("Voice", (20, 315, 120, 22), bold=True))
         popup = NSPopUpButton.alloc().initWithFrame_pullsDown_(
-            NSMakeRect(150, 284, 210, 26), False
+            NSMakeRect(150, 312, 210, 26), False
         )
         popup.setAutoenablesItems_(False)
         self._keep_value_target(popup, self._handle_voice_changed)
         self._voice_popup = popup
         view.addSubview_(popup)
 
-        preview_btn = NSButton.alloc().initWithFrame_(NSMakeRect(368, 284, 72, 26))
+        preview_btn = NSButton.alloc().initWithFrame_(NSMakeRect(368, 312, 72, 26))
         preview_btn.setTitle_("Preview")
         preview_btn.setBezelStyle_(NSBezelStyleRounded)
         self._keep_button_target(preview_btn, self._on_preview_voice)
         view.addSubview_(preview_btn)
 
         # Speed
-        view.addSubview_(_label("Speed", (20, 250, 120, 22), bold=True))
-        slider = NSSlider.alloc().initWithFrame_(NSMakeRect(150, 250, 225, 22))
+        view.addSubview_(_label("Speed", (20, 278, 120, 22), bold=True))
+        slider = NSSlider.alloc().initWithFrame_(NSMakeRect(150, 278, 225, 22))
         slider.setMinValue_(self._min_speed)
         slider.setMaxValue_(self._max_speed)
         slider.setContinuous_(False)
@@ -373,16 +373,22 @@ class SettingsWindow:
         view.addSubview_(slider)
 
         self._speed_label = _label(
-            "1×", (382, 250, 58, 22), size=13.0, bold=True, align=NSTextAlignmentRight
+            "1×", (382, 278, 58, 22), size=13.0, bold=True, align=NSTextAlignmentRight
         )
         view.addSubview_(self._speed_label)
 
         self._speed_buttons: dict[float, NSButton] = {}
+        speed_cols = 5
         btn_w = 54
+        btn_h = 24
         gap = 5
+        gap_y = 4
         for idx, sp in enumerate(self._speeds):
-            x = 150 + idx * (btn_w + gap)
-            btn = NSButton.alloc().initWithFrame_(NSMakeRect(x, 218, btn_w, 24))
+            row = idx // speed_cols
+            col = idx % speed_cols
+            x = 150 + col * (btn_w + gap)
+            y = 246 - row * (btn_h + gap_y)
+            btn = NSButton.alloc().initWithFrame_(NSMakeRect(x, y, btn_w, btn_h))
             btn.setTitle_(format_speed_label(sp))
             btn.setBezelStyle_(NSBezelStyleRounded)
             btn.setButtonType_(NSButtonTypePushOnPushOff)

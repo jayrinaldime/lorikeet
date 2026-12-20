@@ -7,7 +7,7 @@ Unimplemented features ordered by **priority**, **daily impact**, **effort**, an
 9. [ ] **[Smarter Whole-Reply Filtering](smart-whole-reply-filtering.md)** (`Medium`, small)
    - Collapse noisy code blocks, stack traces, JSON blobs, long paths, and URLs in whole-reply mode.
 
-20. [ ] **[Expanded Playback Speed Range (0.25× – 3×)](expanded-speed-range.md)** (`Medium`, small)
+20. [x] **[Expanded Playback Speed Range (0.25× – 3×)](done/expanded-speed-range.md)** (`Medium`, small)
     - Expand speed presets to `[0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0]` and bounds to `[0.25, 3.0]` across `menubar.py`, `models/settings.py`, and the Settings → General tab (two-row preset layout).
 
 18. [x] **[CJK (Chinese & Japanese) Text Handling & Voices](done/cjk-language-support.md)** (`Medium`, medium)

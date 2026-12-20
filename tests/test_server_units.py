@@ -74,11 +74,41 @@ def test_pick_text_full_truncates_long_body_but_keeps_summary():
 
 
 def test_speed_clamps_and_ignores_invalid():
-    assert server._speed(0.1, 1.0) == 0.5
-    assert server._speed(5.0, 1.0) == 2.5
+    assert server._speed(0.1, 1.0) == 0.25
+    assert server._speed(0.25, 1.0) == 0.25
+    assert server._speed(3.0, 1.0) == 3.0
+    assert server._speed(5.0, 1.0) == 3.0
     assert server._speed(1.5, 1.0) == 1.5
     assert server._speed("fast", 1.25) == 1.25
     assert server._speed(True, 1.25) == 1.25
+
+
+def test_split_speed_and_afplay_cmd():
+    assert server.split_speed(1.0) == (1.0, 1.0)
+    assert server.split_speed(0.75) == (0.75, 1.0)
+    assert server.split_speed(2.0) == (2.0, 1.0)
+    assert server.split_speed(0.25) == (0.75, 0.3333)
+    assert server.split_speed(0.5) == (0.75, 0.6667)
+    assert server.split_speed(2.5) == (2.0, 1.25)
+    assert server.split_speed(3.0) == (2.0, 1.5)
+
+    assert server.afplay_cmd("/tmp/a.wav", 1.0) == [server.AFPLAY, "/tmp/a.wav"]
+    assert server.afplay_cmd("/tmp/a.wav", 0.3333) == [
+        server.AFPLAY,
+        "-r",
+        "0.3333",
+        "-q",
+        "1",
+        "/tmp/a.wav",
+    ]
+    assert server.afplay_cmd("/tmp/a.wav", 1.5) == [
+        server.AFPLAY,
+        "-r",
+        "1.5",
+        "-q",
+        "1",
+        "/tmp/a.wav",
+    ]
 
 
 def test_settings_load_defaults_and_roundtrip(isolated_settings):

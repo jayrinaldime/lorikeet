@@ -25,7 +25,7 @@ Structured implementation breakdown for items in [`roadmap/PRIORITY.md`](../road
 | 10 | [Tests & Hardening](done/10-tests-and-hardening/EPIC.md) | Medium | Medium | Start `pytest` setup alongside Phase 1 | Done |
 | 17 | [Menu Bar Hotkey Recorder UI](done/17-hotkey-recorder-ui/EPIC.md) | Medium | Small | 02 | Done |
 | 18 | [CJK (Chinese & Japanese) Text Handling & Voices](done/18-cjk-language-support/EPIC.md) | Medium | Medium | None | Done |
-| 20 | [Expanded Playback Speed Range (0.25× – 3×)](20-expanded-speed-range/EPIC.md) | Medium | Small | 11 | Planned |
+| 20 | [Expanded Playback Speed Range (0.25× – 3×)](done/20-expanded-speed-range/EPIC.md) | Medium | Small | 11 | Done |
 
 ## Phase 3 — Quality-of-Life Extras, New Surfaces & Distribution
 

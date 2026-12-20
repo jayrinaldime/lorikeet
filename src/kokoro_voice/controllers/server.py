@@ -296,11 +296,41 @@ def _unpack_pending_item(item):
     return ep, chunk, voice, speed, None
 
 
+MODEL_MIN_SPEED = 0.75
+MODEL_MAX_SPEED = 2.0
+
+
+def split_speed(
+    speed: float,
+    min_model: float = MODEL_MIN_SPEED,
+    max_model: float = MODEL_MAX_SPEED,
+) -> tuple[float, float]:
+    """Split a requested speed into (model_speed, afplay_rate).
+
+    Keeps Kokoro inside its natural duration range and delegates anything
+    beyond [min_model, max_model] to macOS ``afplay -r <rate> -q 1``.
+    """
+    target = float(speed)
+    model_speed = max(min_model, min(max_model, target))
+    rate = round(target / model_speed, 4)
+    return model_speed, rate
+
+
+def afplay_cmd(path: str, rate: float = 1.0) -> list[str]:
+    """Build the ``afplay`` command, using rate scaling only when needed."""
+    if abs(rate - 1.0) > 1e-3:
+        return [AFPLAY, "-r", f"{rate:g}", "-q", "1", path]
+    return [AFPLAY, path]
+
+
 def _unpack_audio_item(item):
-    if len(item) == 3:
+    if len(item) == 4:
         return item
+    if len(item) == 3:
+        ep, path, meta = item
+        return ep, path, meta, 1.0
     ep, path = item
-    return ep, path, None
+    return ep, path, None, 1.0
 
 
 def producer_loop(stop_event: threading.Event | None = None):
@@ -317,14 +347,15 @@ def producer_loop(stop_event: threading.Event | None = None):
             continue
         try:
             t0 = time.perf_counter()
-            parts = synthesize_chunk(chunk, voice, speed)
+            model_speed, playback_rate = split_speed(speed)
+            parts = synthesize_chunk(chunk, voice, model_speed)
             if not parts or ep != epoch:
                 slots.release()
                 continue
             f = tempfile.NamedTemporaryFile(suffix=".wav", delete=False)
             sf.write(f, np.concatenate(parts), SAMPLE_RATE, format="WAV")
             f.close()
-            audio_q.put((ep, f.name, meta))
+            audio_q.put((ep, f.name, meta, playback_rate))
             print(
                 f"generated {len(chunk)} chars in {time.perf_counter() - t0:.2f}s "
                 f"(ready={audio_q.qsize()}, pending={len(pending)})"
@@ -337,7 +368,7 @@ def producer_loop(stop_event: threading.Event | None = None):
 def player_loop():
     global current_player, current_meta
     while True:
-        ep, path, meta = _unpack_audio_item(audio_q.get())
+        ep, path, meta, rate = _unpack_audio_item(audio_q.get())
         slots.release()  # one slot free again -> producer may generate the next chunk
         proc = None
         while True:
@@ -347,7 +378,7 @@ def player_loop():
                     path = None
                     break
                 if not paused:
-                    proc = subprocess.Popen([AFPLAY, path])
+                    proc = subprocess.Popen(afplay_cmd(path, rate))
                     current_player = proc
                     current_meta = meta
                     break
@@ -415,7 +446,7 @@ def enqueue(
 def _drain_audio_queue():
     while True:  # drop audio that was generated but not yet played
         try:
-            _, path, _ = _unpack_audio_item(audio_q.get_nowait())
+            _, path, _, _ = _unpack_audio_item(audio_q.get_nowait())
         except queue.Empty:
             break
         slots.release()
