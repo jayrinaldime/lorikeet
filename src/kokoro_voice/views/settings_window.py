@@ -681,7 +681,7 @@ class SettingsWindow:
         )
         y += 28
         ext_btn = NSButton.alloc().initWithFrame_(NSMakeRect(20, y, 220, 26))
-        ext_btn.setTitle_("Reveal Chrome Extension Folder")
+        ext_btn.setTitle_("Get Chrome Extension…")
         ext_btn.setBezelStyle_(NSBezelStyleRounded)
         if self._on_reveal_extension is not None:
             self._keep_button_target(ext_btn, self._on_reveal_extension)

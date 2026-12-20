@@ -24,7 +24,6 @@ CONTENTS="$APP_DIR/Contents"
 MACOS_DIR="$CONTENTS/MacOS"
 RES_DIR="$CONTENTS/Resources"
 APP_RES="$RES_DIR/app"
-EXT_RES="$RES_DIR/extension"
 PY_DIR="$RES_DIR/python"
 VENV_DIR="$RES_DIR/venv"
 
@@ -32,6 +31,7 @@ PYTHON_VERSION="${PYTHON_VERSION:-3.12}"
 PBS_TAG="${PBS_TAG:-20250212}"
 PBS_PYTHON_FULL="${PBS_PYTHON_FULL:-3.12.9}"
 SKIP_DMG="${SKIP_DMG:-0}"
+SKIP_EXT_ZIP="${SKIP_EXT_ZIP:-0}"
 
 ARCH="$(uname -m)"
 case "$ARCH" in
@@ -51,13 +51,12 @@ trap 'rm -rf "$WORK"' EXIT
 
 echo "==> Staging bundle skeleton at $APP_DIR"
 rm -rf "$APP_DIR"
-mkdir -p "$MACOS_DIR" "$APP_RES" "$EXT_RES" "$PY_DIR"
+mkdir -p "$MACOS_DIR" "$APP_RES" "$PY_DIR"
 
-echo "==> Copying kokoro_voice package, Antigravity plugin, and Chrome extension"
+echo "==> Copying kokoro_voice package and Antigravity plugin"
 cp -R "$SRC/src/kokoro_voice" "$APP_RES/kokoro_voice"
 find "$APP_RES/kokoro_voice" -name "__pycache__" -type d -exec rm -rf {} +
 cp -R "$SRC/deploy/plugin" "$APP_RES/plugin"
-cp -R "$SRC/extension/." "$EXT_RES/"
 cp "$SRC/pyproject.toml" "$SRC/uv.lock" "$APP_RES/"
 if [ -f "$SRC/deploy/assets/AppIcon.icns" ]; then
   cp "$SRC/deploy/assets/AppIcon.icns" "$RES_DIR/AppIcon.icns"
@@ -224,6 +223,14 @@ EOF
 
 echo "==> Ad-hoc signing $APP_DIR"
 codesign --force --deep --sign - "$APP_DIR"
+
+if [ "$SKIP_EXT_ZIP" != "1" ]; then
+  EXT_ZIP="$OUT_DIR/kokoro-voice-extension.zip"
+  echo "==> Packaging standalone Chrome extension zip at $EXT_ZIP"
+  rm -f "$EXT_ZIP"
+  (cd "$SRC/extension" && zip -qr "$EXT_ZIP" . -x "*.DS_Store")
+  echo "Built: $EXT_ZIP"
+fi
 
 if [ "$SKIP_DMG" != "1" ]; then
   DMG_PATH="$OUT_DIR/$APP_NAME.dmg"

@@ -161,7 +161,7 @@ class KokoroBar(rumps.App):
             "Install Antigravity Plugin", callback=self.install_plugin
         )
         self.reveal_extension_item = rumps.MenuItem(
-            "Reveal Chrome Extension Folder", callback=self.reveal_chrome_extension
+            "Get Chrome Extension…", callback=self.reveal_chrome_extension
         )
         self.copy_token_item = rumps.MenuItem(
             "Copy API Token", callback=self.copy_api_token
@@ -674,15 +674,14 @@ class KokoroBar(rumps.App):
             rumps.notification("Kokoro", "Plugin install failed", str(exc))
 
     def reveal_chrome_extension(self, _):
-        ext_dir = get_chrome_extension_dir()
-        if ext_dir is None:
-            rumps.notification(
-                "Kokoro",
-                "Chrome extension not found",
-                "Could not locate the extension folder inside the bundle.",
-            )
+        import webbrowser
+
+        url = "https://github.com/jayrinaldime/kokoro-voice/releases/latest"
+        ext_dir = get_chrome_extension_dir() if not self.embedded else None
+        if ext_dir is not None:
+            subprocess.Popen(["open", str(ext_dir)])
             return
-        subprocess.Popen(["open", str(ext_dir)])
+        webbrowser.open(url)
 
     def copy_api_token(self, _):
         try:
