@@ -41,6 +41,7 @@ from .selection import (
     is_accessibility_trusted,
     read_clipboard_text,
 )
+from .settings_window import open_settings_window, refresh_settings_window
 
 log = logging.getLogger(__name__)
 
@@ -159,10 +160,6 @@ class KokoroBar(rumps.App):
         super().__init__("Kokoro", title="TTS", quit_button=None)
         self.icon_state = None
         self.icon_name = load_icon_choice()
-        self.icon_items = {
-            label: rumps.MenuItem(label, callback=self.pick_icon)
-            for label in ICON_CHOICES
-        }
         self.status = rumps.MenuItem("Starting…")
         self.mute = rumps.MenuItem("Mute", callback=self.toggle_mute)
         self.pause_item = rumps.MenuItem("Pause", callback=self.toggle_pause)
@@ -185,26 +182,8 @@ class KokoroBar(rumps.App):
             "Speak clipboard", callback=lambda _: self.trigger_speak_clipboard()
         )
         self.selection_interrupt = load_selection_interrupt()
-        self.selection_interrupt_item = rumps.MenuItem(
-            "Interrupt playback for selection",
-            callback=self.toggle_selection_interrupt,
-        )
-        self.selection_interrupt_item.state = self.selection_interrupt
         self._accessibility_warned = False
-        self.modes = {
-            k: rumps.MenuItem(v, callback=self.set_mode) for k, v in MODES.items()
-        }
-        self.speeds = {
-            s: rumps.MenuItem(f"{s:g}×", callback=self.set_speed) for s in SPEEDS
-        }
-        self.speed_up_item = rumps.MenuItem(
-            "Speed up", callback=lambda _: self.nudge_speed(SPEED_STEP)
-        )
-        self.speed_down_item = rumps.MenuItem(
-            "Slow down", callback=lambda _: self.nudge_speed(-SPEED_STEP)
-        )
-        self.voice_menu = rumps.MenuItem("Voice")
-        self.voices = {}
+        self.settings_item = rumps.MenuItem("Settings…", callback=self.open_settings)
         self.hotkey_actions = {
             "stop": ("Stop speaking", self.stop_item, lambda: self.post("stop")),
             "mute": (
@@ -226,68 +205,36 @@ class KokoroBar(rumps.App):
             ),
             "speed_up": (
                 "Speed up",
-                self.speed_up_item,
+                None,
                 lambda: AppHelper.callAfter(self.nudge_speed, SPEED_STEP),
             ),
             "speed_down": (
                 "Slow down",
-                self.speed_down_item,
+                None,
                 lambda: AppHelper.callAfter(self.nudge_speed, -SPEED_STEP),
             ),
         }
-        self.hotkey_items = {
-            name: rumps.MenuItem(label, callback=self._make_edit_hotkey_callback(name))
-            for name, (label, _, _) in self.hotkey_actions.items()
-        }
+        self._active_hotkeys = {}
         self.auto_mute_prefs = load_auto_mute_prefs(PREFS)
         self.auto_mute_labels = {
             "screen_lock": "Screen lock",
             "mic": "Active microphone (calls)",
             "focus": "Focus / Do Not Disturb",
         }
-        self.auto_mute_items = {
-            key: rumps.MenuItem(label, callback=self._make_auto_mute_callback(key))
-            for key, label in self.auto_mute_labels.items()
-        }
-        self.auto_mute_menu = rumps.MenuItem("Auto-mute")
-        for key, item in self.auto_mute_items.items():
-            item.state = bool(self.auto_mute_prefs.get(key, False))
-            self.auto_mute_menu.add(item)
         self.menu = [
             self.status,
             None,
             self.mute,
-            self.auto_mute_menu,
-            None,
-            ("What to speak", list(self.modes.values())),
-            (
-                "Speed",
-                [
-                    *self.speeds.values(),
-                    None,
-                    self.speed_up_item,
-                    self.speed_down_item,
-                ],
-            ),
-            self.voice_menu,
-            ("Menu bar icon", list(self.icon_items.values())),
-            (
-                "Hotkeys",
-                [
-                    *self.hotkey_items.values(),
-                    None,
-                    rumps.MenuItem("Reset to defaults", callback=self.reset_hotkeys),
-                ],
-            ),
-            None,
-            # self.speak_selection_item,  # re-enable with KokoroVoice.app (Epic 16)
-            self.speak_clipboard_item,
-            self.selection_interrupt_item,
             self.pause_item,
             self.clear_queue_item,
             self.stop_item,
+            # self.speak_selection_item,  # re-enable with KokoroVoice.app (Epic 16)
+            self.speak_clipboard_item,
+            None,
             self.replay_last_item,
             self.recent_menu,
+            None,
+            self.settings_item,
             rumps.MenuItem("Restart service", callback=self.restart),
         ]
         self.settings = {}
@@ -314,17 +261,51 @@ class KokoroBar(rumps.App):
         self.timer.start()
         self.refresh(None)
 
-    def _make_auto_mute_callback(self, key):
-        def _callback(_sender):
-            new_val = not bool(self.auto_mute_prefs.get(key, False))
-            self.auto_mute_prefs[key] = new_val
-            self.auto_mute_items[key].state = new_val
-            save_auto_mute_prefs(self.auto_mute_prefs, PREFS)
-            if not new_val:
-                self._on_context_mute(key, False)
-            self._sync_auto_mute_watchers()
+    def _settings_state(self):
+        return {
+            "mode": self.settings.get("mode", "summary"),
+            "voice": self.settings.get("voice", ""),
+            "voices": self.settings.get("voices", {}),
+            "speed": self.settings.get("speed", 1.0),
+            "icon_name": self.icon_name,
+            "selection_interrupt": self.selection_interrupt,
+            "hotkeys": dict(self._active_hotkeys),
+            "auto_mute_prefs": dict(self.auto_mute_prefs),
+            "auto_muted_reasons": list(self.settings.get("auto_muted_reasons") or []),
+        }
 
-        return _callback
+    def open_settings(self, _):
+        open_settings_window(
+            modes=MODES,
+            speeds=SPEEDS,
+            min_speed=MIN_SPEED,
+            max_speed=MAX_SPEED,
+            icon_choices=ICON_CHOICES,
+            hotkey_labels={
+                name: label for name, (label, _, _) in self.hotkey_actions.items()
+            },
+            auto_mute_labels=self.auto_mute_labels,
+            get_state=self._settings_state,
+            on_set_mode=self.set_mode_key,
+            on_set_voice=self.set_voice_name,
+            on_preview_voice=self.preview_voice,
+            on_set_speed=self.set_speed_value,
+            on_set_icon=self.set_icon_choice,
+            on_set_selection_interrupt=self.set_selection_interrupt,
+            on_edit_hotkey=self.edit_hotkey,
+            on_clear_hotkey=self.clear_hotkey,
+            on_reset_hotkeys=lambda: self.reset_hotkeys(None),
+            on_set_auto_mute=self.set_auto_mute,
+        )
+
+    def set_auto_mute(self, key: str, enabled: bool):
+        new_val = bool(enabled)
+        self.auto_mute_prefs[key] = new_val
+        save_auto_mute_prefs(self.auto_mute_prefs, PREFS)
+        if not new_val:
+            self._on_context_mute(key, False)
+        self._sync_auto_mute_watchers()
+        refresh_settings_window()
 
     def _sync_auto_mute_watchers(self):
         if self.auto_mute_prefs.get("screen_lock"):
@@ -345,21 +326,22 @@ class KokoroBar(rumps.App):
         self.post("auto_mute_set", reason=reason, active=bool(active))
         self.refresh(None)
 
-    def _make_edit_hotkey_callback(self, name):
-        def _callback(_sender):
-            self.edit_hotkey(name)
-
-        return _callback
-
     def _register_hotkeys(self):
         self.hotkeys.unregister_all()
+        self._active_hotkeys = {}
         for name, (label, menu_item, cb) in self.hotkey_actions.items():
             combo = self.hotkey_config.get(name, "")
             registered = self.hotkeys.register(name, combo, cb) if combo else False
             active_combo = combo if registered else ""
-            menu_item.title = _label_with_hint(label, active_combo)
-            hint = format_hotkey(active_combo) or "None"
-            self.hotkey_items[name].title = f"{label}: {hint}"
+            self._active_hotkeys[name] = active_combo
+            if menu_item is not None:
+                menu_item.title = _label_with_hint(label, active_combo)
+        refresh_settings_window()
+
+    def clear_hotkey(self, name):
+        self.hotkey_config[name] = ""
+        save_hotkey(name, "", PREFS)
+        self._register_hotkeys()
 
     def edit_hotkey(self, name):
         label, _, _ = self.hotkey_actions[name]
@@ -457,15 +439,6 @@ class KokoroBar(rumps.App):
         except Exception:
             rumps.notification("Kokoro", "Service not reachable", "Try: kokoro restart")
 
-    def build_voices(self, groups):
-        for group, names in groups.items():
-            sub = rumps.MenuItem(group)
-            for n in names:
-                item = rumps.MenuItem(n, callback=self.set_voice)
-                self.voices[n] = item
-                sub.add(item)
-            self.voice_menu.add(sub)
-
     def refresh(self, _):
         try:
             s = call("settings_get")
@@ -476,8 +449,6 @@ class KokoroBar(rumps.App):
             self.set_badge(0)
             self.status.title = "Service not running"
             return
-        if not self.voices:
-            self.build_voices(s["voices"])
         self.settings = s
         eff_muted = bool(s.get("effective_muted", s["muted"]))
         auto_reasons = s.get("auto_muted_reasons") or []
@@ -495,18 +466,11 @@ class KokoroBar(rumps.App):
             suffix = f" · speaking ({busy} queued)"
         self.status.title = f"{s['voice']} · {s['speed']:g}×{suffix}"
         self.mute.state = s["muted"]
-        for k, item in self.modes.items():
-            item.state = s["mode"] == k
-        for sp, item in self.speeds.items():
-            item.state = abs(s["speed"] - sp) < 0.01
-        for label, item in self.icon_items.items():
-            item.state = ICON_CHOICES[label] == self.icon_name
-        for n, item in self.voices.items():
-            item.state = n == s["voice"]
         self._refresh_recent_menu(hist.get("items", []))
+        refresh_settings_window()
 
-    def pick_icon(self, sender):
-        self.icon_name = ICON_CHOICES[sender.title]
+    def set_icon_choice(self, icon_name: str):
+        self.icon_name = icon_name
         save_icon_choice(self.icon_name)
         self.refresh(None)
 
@@ -553,18 +517,18 @@ class KokoroBar(rumps.App):
             self.post("stop")
         self.post("speak", text=text, source="clipboard", force=True)
 
-    def toggle_selection_interrupt(self, _):
-        self.selection_interrupt = not self.selection_interrupt
-        self.selection_interrupt_item.state = self.selection_interrupt
+    def set_selection_interrupt(self, enabled: bool):
+        self.selection_interrupt = bool(enabled)
         save_selection_interrupt(self.selection_interrupt)
+        refresh_settings_window()
 
-    def set_mode(self, sender):
-        key = next(k for k, v in MODES.items() if v == sender.title)
+    def set_mode_key(self, key: str):
         self.post("settings_set", mode=key)
         self.refresh(None)
 
-    def set_speed(self, sender):
-        self.post("settings_set", speed=float(sender.title.rstrip("×")))
+    def set_speed_value(self, speed: float):
+        clamped = max(MIN_SPEED, min(MAX_SPEED, round(float(speed), 2)))
+        self.post("settings_set", speed=clamped)
         self.refresh(None)
 
     def nudge_speed(self, delta):
@@ -577,9 +541,12 @@ class KokoroBar(rumps.App):
             self.settings["speed"] = resp.get("speed", new_speed)
             self.refresh(None)
 
-    def set_voice(self, sender):
-        self.post("settings_set", voice=sender.title)
+    def preview_voice(self):
         self.post("speak", text="This is how I sound.", force=True)
+
+    def set_voice_name(self, voice: str):
+        self.post("settings_set", voice=voice)
+        self.preview_voice()
         self.refresh(None)
 
     def restart(self, _):
