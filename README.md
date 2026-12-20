@@ -73,7 +73,7 @@ All enabled shortcuts use Carbon `RegisterEventHotKey` — **no Accessibility pe
 | Speed up (`+0.25×`) | `⌃⌥=` (`ctrl+opt+=`) |
 | Slow down (`-0.25×`) | `⌃⌥-` (`ctrl+opt+-`) |
 
-*Note: **Speak selection** (`⌃⌥R`) is kept commented out in `menubar.py` until Kokoro is packaged as `KokoroVoice.app` (Epic 16), so you don't need to grant Accessibility permission to a shared `python3.12` binary. Use **Speak clipboard** (`⌃⌥V`) or the **Speak with Kokoro** Quick Action Service (right-click selected text → Services → Speak with Kokoro) instead.*
+*Note: **Speak selection** (`⌃⌥R` default) is automatically enabled when running inside the packaged **`KokoroVoice.app`** bundle (Epic 16), where permission is scoped strictly to `KokoroVoice.app` instead of a shared `python3.12` binary. Grant permission in **System Settings → Privacy & Security → Device Control and Data Access** (or **Accessibility** on older macOS). Under the standalone `launchd` install, use **Speak clipboard** (`⌃⌥V`) or the **Speak with Kokoro** Quick Action Service instead.*
 
 ### Per-Source Voices
 Assign distinct voices by origin in `~/.kokoro-tts/settings.json` (resolution precedence: explicit `voice` arg → `voice_sources[source]` → default `voice`):
@@ -140,9 +140,19 @@ PYTHONPATH=~/.local/share/kokoro-tts ~/.local/share/kokoro-tts/.venv/bin/python 
 - `kokoro mute` (or `⌃⌥M`), or
 - `kokoro stop` (stops the service; the hook then stays silent).
 
+## Packaged macOS App (`KokoroVoice.app` / `.dmg`)
+
+Build a self-contained drag-and-drop bundle (includes `src/kokoro_voice/`, `deploy/plugin/`, `extension/`, `AppIcon.icns`, and a relocatable embedded Python; downloads `Kokoro-82M` weights on first launch into `~/Library/Application Support/KokoroVoice/hf_cache`):
+
+```bash
+deploy/build_app.sh
+```
+
+This outputs `dist/KokoroVoice.app` and `dist/KokoroVoice.dmg`. Drag `KokoroVoice.app` into `/Applications`. Inside **Settings… → Integrations**, you can copy/rotate the API token, reveal the bundled Chrome `extension/` folder, and install the Antigravity plugin. See [docs/MACOS_PACKAGING.md](docs/MACOS_PACKAGING.md) for architecture details.
+
 ## Permissions & macOS System Settings
 
-**Short answer:** Everything enabled by default runs with **no special macOS permissions** (no Accessibility, no Microphone recording, no Screen Recording, no Input Monitoring).
+**Short answer:** Everything enabled by default in the `launchd` install runs with **no special macOS permissions** (no Accessibility, no Microphone recording, no Screen Recording, no Input Monitoring). When running **`KokoroVoice.app`**, **Speak selection** is enabled and needs **Device Control and Data Access** (macOS 26 Tahoe) / **Accessibility** (older macOS) granted to `KokoroVoice.app` only.
 
 See [docs/PERMISSIONS_AND_SETTINGS.md](docs/PERMISSIONS_AND_SETTINGS.md) for the complete permission matrix, exact **System Settings** paths to check (Login Items, Sound, Keyboard Services, Notifications, optional Full Disk Access for Focus/DND auto-mute), and the step-by-step verification checklist.
 

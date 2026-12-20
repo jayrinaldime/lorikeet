@@ -1,12 +1,20 @@
 #!/usr/bin/env python3
 """Menu-bar controller for the Kokoro TTS service."""
 
+import atexit
 import logging
 import os
+import signal
 import subprocess
+import sys
 import threading
 
 import rumps
+from AppKit import (
+    NSApplication,
+    NSApplicationActivationPolicyAccessory,
+    NSImage,
+)
 from PyObjCTools import AppHelper
 
 from ..models import prefs as _prefs_model
@@ -16,6 +24,19 @@ from ..models.prefs import PREFS_PATH as PREFS
 from ..views.hotkey_recorder import record_hotkey, show_warning_alert
 from ..views.menu_icon import ICON_CHOICES, render
 from ..views.settings_window import open_settings_window, refresh_settings_window
+from .app_runtime import (
+    ServerProcessManager,
+    ensure_api_token,
+    get_app_executable,
+    get_chrome_extension_dir,
+    get_plugin_source_dir,
+    get_resources_dir,
+    install_antigravity_plugin,
+    is_embedded_app,
+    is_login_item_enabled,
+    rotate_api_token,
+    set_login_item_enabled,
+)
 from .context_mute import (
     PollingWatcher,
     ScreenLockWatcher,
@@ -79,6 +100,20 @@ def save_selection_interrupt(enabled):
     _prefs_model.save_selection_interrupt(enabled, PREFS)
 
 
+def configure_logging() -> None:
+    handlers: list[logging.Handler] = [logging.StreamHandler()]
+    if is_embedded_app():
+        from .app_runtime import DEFAULT_LOG_PATH
+
+        DEFAULT_LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
+        handlers.append(logging.FileHandler(DEFAULT_LOG_PATH))
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+        handlers=handlers,
+    )
+
+
 def _label_with_hint(label, combo):
     hint = format_hotkey(combo)
     return f"{label} ({hint})" if hint else label
@@ -113,6 +148,32 @@ class KokoroBar(rumps.App):
         self.selection_interrupt = load_selection_interrupt()
         self._accessibility_warned = False
         self.settings_item = rumps.MenuItem("Settings…", callback=self.open_settings)
+        self.embedded = is_embedded_app()
+        self.server_manager = ServerProcessManager() if self.embedded else None
+        if self.server_manager is not None:
+            self.server_manager.start()
+            atexit.register(self._cleanup_server)
+            try:
+                signal.signal(signal.SIGTERM, self._handle_sigterm)
+            except ValueError:
+                pass
+        self.install_plugin_item = rumps.MenuItem(
+            "Install Antigravity Plugin", callback=self.install_plugin
+        )
+        self.reveal_extension_item = rumps.MenuItem(
+            "Reveal Chrome Extension Folder", callback=self.reveal_chrome_extension
+        )
+        self.copy_token_item = rumps.MenuItem(
+            "Copy API Token", callback=self.copy_api_token
+        )
+        self.integrations_menu = rumps.MenuItem("Integrations")
+        self.integrations_menu.add(self.install_plugin_item)
+        self.integrations_menu.add(self.reveal_extension_item)
+        self.integrations_menu.add(self.copy_token_item)
+        self.login_item = rumps.MenuItem(
+            "Launch at Login", callback=self.toggle_login_item
+        )
+        self.login_item.state = is_login_item_enabled()
         self.hotkey_actions = {
             "stop": ("Stop speaking", self.stop_item, lambda: self.post("stop")),
             "mute": (
@@ -120,13 +181,6 @@ class KokoroBar(rumps.App):
                 self.mute,
                 lambda: AppHelper.callAfter(self.toggle_mute, None),
             ),
-            # Disabled in menu bar until Kokoro is packaged as KokoroVoice.app (Epic 16),
-            # so Accessibility permission is scoped to Kokoro instead of shared Python.
-            # "selection": (
-            #     "Speak selection",
-            #     self.speak_selection_item,
-            #     self.trigger_speak_selection,
-            # ),
             "clipboard": (
                 "Speak clipboard",
                 self.speak_clipboard_item,
@@ -143,6 +197,13 @@ class KokoroBar(rumps.App):
                 lambda: AppHelper.callAfter(self.nudge_speed, -SPEED_STEP),
             ),
         }
+        if self.embedded:
+            # Accessibility permission is scoped to KokoroVoice.app rather than shared Python.
+            self.hotkey_actions["selection"] = (
+                "Speak selection",
+                self.speak_selection_item,
+                self.trigger_speak_selection,
+            )
         self._active_hotkeys = {}
         self.auto_mute_prefs = load_auto_mute_prefs(PREFS)
         self.auto_mute_labels = {
@@ -150,22 +211,37 @@ class KokoroBar(rumps.App):
             "mic": "Active microphone (calls)",
             "focus": "Focus / Do Not Disturb",
         }
-        self.menu = [
+        menu_items = [
             self.status,
             None,
             self.mute,
             self.pause_item,
             self.clear_queue_item,
             self.stop_item,
-            # self.speak_selection_item,  # re-enable with KokoroVoice.app (Epic 16)
-            self.speak_clipboard_item,
-            None,
-            self.replay_last_item,
-            self.recent_menu,
-            None,
-            self.settings_item,
-            rumps.MenuItem("Restart service", callback=self.restart),
         ]
+        if self.embedded:
+            menu_items.append(self.speak_selection_item)
+        menu_items.extend(
+            [
+                self.speak_clipboard_item,
+                None,
+                self.replay_last_item,
+                self.recent_menu,
+                None,
+                self.settings_item,
+                self.integrations_menu,
+            ]
+        )
+        if self.embedded:
+            menu_items.append(self.login_item)
+        menu_items.extend(
+            [
+                rumps.MenuItem("Restart service", callback=self.restart),
+                None,
+                rumps.MenuItem("Quit Kokoro", callback=self.quit_app),
+            ]
+        )
+        self.menu = menu_items
         self.settings = {}
         self.hotkey_config = load_hotkeys(PREFS)
         self.hotkeys = HotkeyManager()
@@ -188,7 +264,34 @@ class KokoroBar(rumps.App):
         self._sync_auto_mute_watchers()
         self.timer = rumps.Timer(self.refresh, 3)
         self.timer.start()
+        self._app_activated = False
         self.refresh(None)
+
+    def _ensure_accessory_app(self):
+        if self._app_activated:
+            return
+        try:
+            nsapp = NSApplication.sharedApplication()
+            before = nsapp.activationPolicy()
+            nsapp.setActivationPolicy_(NSApplicationActivationPolicyAccessory)
+            res = get_resources_dir()
+            icon_path = res / "AppIcon.icns" if res is not None else None
+            if icon_path is not None and icon_path.exists():
+                img = NSImage.alloc().initWithContentsOfFile_(str(icon_path))
+                if img is not None:
+                    nsapp.setApplicationIconImage_(img)
+            item = getattr(getattr(self, "_nsapp", None), "nsstatusitem", None)
+            log.info(
+                "Activated accessory app (policy %s -> %s, statusitem=%s, visible=%s, embedded=%s)",
+                before,
+                nsapp.activationPolicy(),
+                bool(item),
+                item.isVisible() if item is not None else None,
+                self.embedded,
+            )
+            self._app_activated = True
+        except Exception:
+            log.exception("Failed to configure NSApplication accessory policy")
 
     def _settings_state(self):
         pron_entries, pron_rules = pronunciations.list_entries()
@@ -204,6 +307,7 @@ class KokoroBar(rumps.App):
             "auto_muted_reasons": list(self.settings.get("auto_muted_reasons") or []),
             "pronunciations": pron_entries,
             "pronunciation_rules": pron_rules,
+            "api_token": ensure_api_token(),
         }
 
     def open_settings(self, _):
@@ -235,6 +339,10 @@ class KokoroBar(rumps.App):
             on_remove_pronunciation=self.remove_pronunciation,
             on_open_pronunciations_file=self.open_pronunciations_file,
             on_preview_text=self.preview_text,
+            on_copy_token=lambda: self.copy_api_token(None),
+            on_rotate_token=lambda: self.rotate_token(None),
+            on_reveal_extension=lambda: self.reveal_chrome_extension(None),
+            on_install_plugin=lambda: self.install_plugin(None),
         )
 
     def set_pronunciation_rule(self, rule: str, enabled: bool):
@@ -410,6 +518,8 @@ class KokoroBar(rumps.App):
             rumps.notification("Kokoro", "Service not reachable", "Try: kokoro restart")
 
     def refresh(self, _):
+        if not self._app_activated and getattr(self, "_nsapp", None) is not None:
+            self._ensure_accessory_app()
         try:
             s = call("settings_get")
             q = call("queue")
@@ -464,8 +574,8 @@ class KokoroBar(rumps.App):
                 AppHelper.callAfter(
                     rumps.notification,
                     "Kokoro",
-                    "Accessibility permission needed",
-                    "Enable in System Settings → Privacy & Security → Accessibility.",
+                    "Permission needed for Speak selection",
+                    "Enable KokoroVoice in System Settings → Privacy & Security → Device Control and Data Access (or Accessibility).",
                 )
             return
         self._accessibility_warned = False
@@ -519,7 +629,101 @@ class KokoroBar(rumps.App):
         self.preview_voice()
         self.refresh(None)
 
+    def _cleanup_server(self):
+        if self.server_manager is not None:
+            self.server_manager.stop()
+
+    def _handle_sigterm(self, _signum, _frame):
+        self._cleanup_server()
+        rumps.quit_application()
+
+    def install_plugin(self, _):
+        src = get_plugin_source_dir()
+        if src is None:
+            rumps.notification(
+                "Kokoro",
+                "Plugin template not found",
+                "Could not locate deploy/plugin inside the bundle.",
+            )
+            return
+        try:
+            if self.embedded:
+                res = get_resources_dir()
+                app_dir = (
+                    res / "app" if res is not None else self.server_manager.app_dir
+                )
+                py_exe = (
+                    str(res / "venv" / "bin" / "python3")
+                    if res is not None
+                    else self.server_manager.python_executable
+                )
+                install_antigravity_plugin(
+                    src,
+                    python_executable=py_exe,
+                    app_dir=app_dir,
+                )
+            else:
+                install_antigravity_plugin(src)
+            rumps.notification(
+                "Kokoro",
+                "Antigravity plugin installed",
+                "Installed into ~/.gemini/config/plugins/kokoro-voice/",
+            )
+        except Exception as exc:
+            log.exception("Failed to install Antigravity plugin")
+            rumps.notification("Kokoro", "Plugin install failed", str(exc))
+
+    def reveal_chrome_extension(self, _):
+        ext_dir = get_chrome_extension_dir()
+        if ext_dir is None:
+            rumps.notification(
+                "Kokoro",
+                "Chrome extension not found",
+                "Could not locate the extension folder inside the bundle.",
+            )
+            return
+        subprocess.Popen(["open", str(ext_dir)])
+
+    def copy_api_token(self, _):
+        try:
+            token = ensure_api_token()
+            subprocess.run(["pbcopy"], input=token.encode("utf-8"), check=True)
+            rumps.notification(
+                "Kokoro",
+                "API token copied",
+                "Paste it into the Kokoro Voice Reader Chrome extension.",
+            )
+        except Exception as exc:
+            log.exception("Failed to copy API token")
+            rumps.notification("Kokoro", "Could not copy token", str(exc))
+
+    def rotate_token(self, _):
+        try:
+            rotate_api_token()
+            refresh_settings_window()
+            rumps.notification(
+                "Kokoro",
+                "API token rotated",
+                "Restart the service to apply the new token.",
+            )
+        except Exception as exc:
+            log.exception("Failed to rotate API token")
+            rumps.notification("Kokoro", "Could not rotate token", str(exc))
+
+    def toggle_login_item(self, _):
+        target = not is_login_item_enabled()
+        try:
+            state = set_login_item_enabled(target, executable_path=get_app_executable())
+            self.login_item.state = state
+        except Exception as exc:
+            log.exception("Failed to update Launch at Login")
+            rumps.notification("Kokoro", "Launch at Login failed", str(exc))
+
     def restart(self, _):
+        if self.server_manager is not None:
+            threading.Thread(target=self.server_manager.restart, daemon=True).start()
+            self.status.title = "Restarting…"
+            return
         subprocess.Popen(
             [
                 "/bin/launchctl",
@@ -529,10 +733,11 @@ class KokoroBar(rumps.App):
             ]
         )
 
+    def quit_app(self, _):
+        self._cleanup_server()
+        rumps.quit_application()
+
 
 if __name__ == "__main__":
-    logging.basicConfig(
-        level=logging.INFO,
-        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
-    )
+    configure_logging()
     KokoroBar().run()

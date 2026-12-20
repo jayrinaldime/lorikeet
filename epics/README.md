@@ -34,4 +34,4 @@ Structured implementation breakdown for all 17 items in [`roadmap/PRIORITY.md`](
 | 13 | [Auto-Mute (Calls, Focus & Lock Screen)](done/13-auto-mute-context/EPIC.md) | Low | Medium | 01 | Done |
 | 14 | [Save Spoken Text / Selection as MP3](14-save-to-mp3/EPIC.md) | Low | Medium | 04 (optional) |
 | 15 | [Chrome Extension (Read Web Pages Aloud)](done/15-chrome-extension/EPIC.md) | Medium | Large | 04, 10 | Done |
-| 16 | [macOS Drag-and-Drop `.app` / `.dmg` Packaging](16-macos-packaging/EPIC.md) | Low | Large | Core features settled |
+| 16 | [macOS Drag-and-Drop `.app` / `.dmg` Packaging](done/16-macos-packaging/EPIC.md) | Low | Large | Core features settled | Done |

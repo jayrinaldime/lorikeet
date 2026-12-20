@@ -17,4 +17,5 @@ Finished epics moved out of [`epics/`](../README.md) once all stories and tests 
 - [Epic 12: Per-Source Voices](12-per-source-voices/EPIC.md) (completed 2026-12-20)
 - [Epic 13: Auto-Mute (Calls, Focus & Lock Screen)](13-auto-mute-context/EPIC.md) (completed 2026-12-20)
 - [Epic 15: Chrome Extension (Read Web Pages Aloud)](15-chrome-extension/EPIC.md) (completed 2026-12-20)
+- [Epic 16: macOS Drag-and-Drop `.app` / `.dmg` Packaging](16-macos-packaging/EPIC.md) (completed 2026-12-20)
 - [Epic 17: Menu Bar Hotkey Recorder UI](17-hotkey-recorder-ui/EPIC.md) (completed 2026-12-20)

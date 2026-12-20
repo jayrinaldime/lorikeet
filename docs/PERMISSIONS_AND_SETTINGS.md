@@ -20,7 +20,7 @@ Most of **Kokoro Voice** runs with **zero special macOS permissions**. This guid
 | Auto-mute: Screen lock | **None** | Subscribes to `NSDistributedNotificationCenter`. |
 | Auto-mute: Active microphone (calls) | **None** | Queries CoreAudio device-running status (does **not** record audio). |
 | Auto-mute: Focus / Do Not Disturb *(opt-in)* | **Optional** (`Full Disk Access`) | Best-effort read of `~/Library/DoNotDisturb/DB/Assertions.json`. Fails safely to inactive if denied. |
-| Speak Selected Text hotkey *(disabled until Epic 16)* | **Optional** (`Accessibility`) | Currently disabled in the menu bar until packaged as `KokoroVoice.app`, so you do not have to grant Accessibility to a shared `python3.12` binary. Use **Speak Clipboard** or the **Quick Action Service** instead. |
+| Speak Selected Text hotkey (`KokoroVoice.app` only) | **Required for selection** (`Device Control and Data Access` / `Accessibility`) | Enabled automatically inside `KokoroVoice.app` so permission is scoped strictly to the app bundle instead of a shared `python3.12` binary. In the `launchd` install, use **Speak Clipboard** or the **Quick Action Service** instead. |
 
 ---
 
@@ -48,8 +48,14 @@ Open **System Settings** (Apple menu → **System Settings…**) and check only 
    - On some macOS versions, reading `~/Library/DoNotDisturb/DB/Assertions.json` is restricted by TCC.
    - If **Auto-mute → Focus / Do Not Disturb** does not trigger, macOS is blocking read access; you can either grant Full Disk Access to the Python binary running `menubar.py` or leave Focus auto-mute turned off. The app will never crash either way.
 
-7. **Privacy & Security → Accessibility** *(not currently required)*
-   - Do **not** enable this right now for `uv`'s shared `python3.12` binary. Wait until `KokoroVoice.app` packaging (Epic 16) gives Kokoro its own app identity.
+7. **Privacy & Security → Device Control and Data Access** *(called **Accessibility** on older macOS — required only for **Speak selection** in `KokoroVoice.app`)*
+   - Open directly with:
+     ```bash
+     open -a "System Settings" "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
+     ```
+   - Add `/Applications/KokoroVoice.app` with **`+`** (or drag it from Finder) and toggle it **on**.
+   - **Ad-hoc signing note:** If you rebuild or re-sign `KokoroVoice.app` locally (`codesign --sign -`), macOS invalidates the previous approval hash even if the switch still looks on. Select **KokoroVoice**, click **`-`** to remove the stale entry, then re-add `/Applications/KokoroVoice.app` with **`+`**.
+   - Do **not** grant this to `uv`'s shared `python3.12` binary if running the standalone `launchd` install.
 
 8. **Menu Bar / Control Center**
    - On MacBooks with a notch, the Kokoro icon can be hidden if many menu bar icons are open. Quit or rearrange a few menu bar items (`Cmd`-drag) if the icon is missing.

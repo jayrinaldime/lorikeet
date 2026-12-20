@@ -19,8 +19,10 @@ _CG_HID_EVENT_TAP = 0
 
 ACCESSIBILITY_INSTRUCTIONS = (
     "Accessibility permission is required to capture selected text. "
-    "Open System Settings -> Privacy & Security -> Accessibility "
-    "and enable this app."
+    "Open System Settings -> Privacy & Security -> Device Control and Data Access "
+    "(or Accessibility on older macOS) and enable KokoroVoice. "
+    "If you recently rebuilt or re-signed the app, remove the old entry with '-' "
+    "and re-add /Applications/KokoroVoice.app with '+'."
 )
 
 _app_services_cache: ctypes.CDLL | None = None

@@ -211,6 +211,10 @@ class SettingsWindow:
         on_remove_pronunciation: Callable[[str], None] | None = None,
         on_open_pronunciations_file: Callable[[], None] | None = None,
         on_preview_text: Callable[[str], None] | None = None,
+        on_copy_token: Callable[[], None] | None = None,
+        on_rotate_token: Callable[[], None] | None = None,
+        on_reveal_extension: Callable[[], None] | None = None,
+        on_install_plugin: Callable[[], None] | None = None,
         on_close: Callable[[], None] | None = None,
     ):
         self._modes = modes
@@ -240,6 +244,10 @@ class SettingsWindow:
         self._on_remove_pronunciation = on_remove_pronunciation
         self._on_open_pronunciations_file = on_open_pronunciations_file
         self._on_preview_text = on_preview_text
+        self._on_copy_token = on_copy_token
+        self._on_rotate_token = on_rotate_token
+        self._on_reveal_extension = on_reveal_extension
+        self._on_install_plugin = on_install_plugin
         self._on_close = on_close
 
         self._targets: list[Any] = []
@@ -279,6 +287,9 @@ class SettingsWindow:
             self._make_tab(
                 "pronunciations", "Pronunciations", self._build_pronunciations()
             )
+        )
+        tab_view.addTabViewItem_(
+            self._make_tab("integrations", "Integrations", self._build_integrations())
         )
         self._window.contentView().addSubview_(tab_view)
 
@@ -431,7 +442,8 @@ class SettingsWindow:
         )
 
         self._hotkey_buttons: dict[str, NSButton] = {}
-        y = 262
+        row_step = 34 if len(self._hotkey_labels) > 5 else 42
+        y = 264 if len(self._hotkey_labels) > 5 else 262
         for name, label in self._hotkey_labels.items():
             view.addSubview_(_label(label, (20, y, 186, 24), size=13.0))
 
@@ -448,7 +460,7 @@ class SettingsWindow:
             self._keep_button_target(clear_btn, lambda n=name: self._on_clear_hotkey(n))
             view.addSubview_(clear_btn)
 
-            y -= 42
+            y -= row_step
 
         view.addSubview_(_separator((20, 68, 420, 1)))
 
@@ -604,6 +616,100 @@ class SettingsWindow:
 
         return view
 
+    def _build_integrations(self) -> NSView:
+        w, h = _WIN_WIDTH - 48, _WIN_HEIGHT - 84
+        view = _FlippedView.alloc().initWithFrame_(NSMakeRect(0, 0, w, h))
+
+        y = 14
+        view.addSubview_(
+            _label(
+                "Chrome Extension API Token",
+                (20, y, w - 40, 18),
+                bold=True,
+                size=12,
+            )
+        )
+        y += 22
+        view.addSubview_(
+            _label(
+                "Paste this token into the Kokoro Voice Reader Chrome extension.",
+                (20, y, w - 40, 16),
+                color=NSColor.secondaryLabelColor(),
+                size=11,
+            )
+        )
+        y += 26
+        self._token_field = NSTextField.alloc().initWithFrame_(
+            NSMakeRect(20, y, w - 40, 24)
+        )
+        self._token_field.setEditable_(False)
+        self._token_field.setSelectable_(True)
+        self._token_field.setBezeled_(True)
+        self._token_field.setDrawsBackground_(True)
+        self._token_field.setFont_(NSFont.monospacedSystemFontOfSize_weight_(11, 0.0))
+        view.addSubview_(self._token_field)
+
+        y += 32
+        copy_btn = NSButton.alloc().initWithFrame_(NSMakeRect(20, y, 120, 26))
+        copy_btn.setTitle_("Copy Token")
+        copy_btn.setBezelStyle_(NSBezelStyleRounded)
+        if self._on_copy_token is not None:
+            self._keep_button_target(copy_btn, self._on_copy_token)
+        else:
+            copy_btn.setEnabled_(False)
+        view.addSubview_(copy_btn)
+
+        rotate_btn = NSButton.alloc().initWithFrame_(NSMakeRect(148, y, 130, 26))
+        rotate_btn.setTitle_("Rotate Token")
+        rotate_btn.setBezelStyle_(NSBezelStyleRounded)
+        if self._on_rotate_token is not None:
+            self._keep_button_target(rotate_btn, self._on_rotate_token)
+        else:
+            rotate_btn.setEnabled_(False)
+        view.addSubview_(rotate_btn)
+
+        y += 38
+        view.addSubview_(_separator((20, y, w - 40, 1)))
+        y += 16
+        view.addSubview_(
+            _label(
+                "Extension & Plugin Setup",
+                (20, y, w - 40, 18),
+                bold=True,
+                size=12,
+            )
+        )
+        y += 28
+        ext_btn = NSButton.alloc().initWithFrame_(NSMakeRect(20, y, 220, 26))
+        ext_btn.setTitle_("Reveal Chrome Extension Folder")
+        ext_btn.setBezelStyle_(NSBezelStyleRounded)
+        if self._on_reveal_extension is not None:
+            self._keep_button_target(ext_btn, self._on_reveal_extension)
+        else:
+            ext_btn.setEnabled_(False)
+        view.addSubview_(ext_btn)
+
+        y += 34
+        plugin_btn = NSButton.alloc().initWithFrame_(NSMakeRect(20, y, 220, 26))
+        plugin_btn.setTitle_("Install Antigravity Plugin")
+        plugin_btn.setBezelStyle_(NSBezelStyleRounded)
+        if self._on_install_plugin is not None:
+            self._keep_button_target(plugin_btn, self._on_install_plugin)
+        else:
+            plugin_btn.setEnabled_(False)
+        view.addSubview_(plugin_btn)
+
+        y += 38
+        view.addSubview_(
+            _label(
+                "Rotating the token takes effect after restarting the service.",
+                (20, y, w - 40, 16),
+                color=NSColor.secondaryLabelColor(),
+                size=11,
+            )
+        )
+        return view
+
     def _populate_pronunciations(
         self, entries: list[tuple[str, str | None, bool]]
     ) -> None:
@@ -737,6 +843,10 @@ class SettingsWindow:
 
         pron_entries = state.get("pronunciations") or []
         self._populate_pronunciations(pron_entries)
+
+        if hasattr(self, "_token_field"):
+            token = state.get("api_token") or ""
+            self._token_field.setStringValue_(token)
 
     def _handle_mode_changed(self, sender) -> None:
         idx = int(sender.selectedSegment())

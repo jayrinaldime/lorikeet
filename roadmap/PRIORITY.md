@@ -66,8 +66,7 @@ Ordered by **priority**, **daily impact**, **effort**, and **dependencies**. Che
     - Local loopback HTTP listener with Bearer token auth (`~/.kokoro-tts/token`, `0600`) + MV3 extension under `extension/`.
     - Full spec in [`docs/CHROME_EXTENSION_PLAN.md`](../docs/CHROME_EXTENSION_PLAN.md).
 
-16. [ ] **[macOS Drag-and-Drop `.app` / `.dmg` Packaging](macos-packaging.md)** (`Low`, large)
-    - Self-contained `KokoroVoice.app` bundle with embedded `python-build-standalone` and `.venv`.
-    - Also scopes macOS Accessibility permission strictly to `KokoroVoice.app` (instead of a shared `uv` `python3.12` binary), unlocking safe use of the **Speak Selected Text** hotkey (Epic 03).
+16. [x] **[macOS Drag-and-Drop `.app` / `.dmg` Packaging](done/macos-packaging.md)** (`Low`, large)
+    - Self-contained `KokoroVoice.app` bundle with embedded `python-build-standalone`, `dlopen` `libpython3.12.dylib` launcher, `AppIcon.icns`, `extension/`, and `.venv` (downloads `Kokoro-82M` weights on first launch).
+    - Scopes macOS **Device Control and Data Access** (Accessibility) permission strictly to `KokoroVoice.app` (instead of a shared `uv` `python3.12` binary), unlocking safe use of the **Speak Selected Text** hotkey (Epic 03).
     - Full guide in [`docs/MACOS_PACKAGING.md`](../docs/MACOS_PACKAGING.md).
-    - Best done last once the core feature set settles.
