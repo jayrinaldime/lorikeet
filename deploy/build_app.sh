@@ -19,6 +19,8 @@ set -euo pipefail
 SRC="$(cd "$(dirname "$0")/.." && pwd)"
 OUT_DIR="${OUT_DIR:-$SRC/dist}"
 APP_NAME="KokoroVoice"
+APP_VERSION="${APP_VERSION:-$(sed -n 's/^version = "\([^"]*\)"/\1/p' "$SRC/pyproject.toml" | head -n 1)}"
+APP_VERSION="${APP_VERSION:-0.2.0}"
 APP_DIR="$OUT_DIR/$APP_NAME.app"
 CONTENTS="$APP_DIR/Contents"
 MACOS_DIR="$CONTENTS/MacOS"
@@ -188,7 +190,7 @@ EOF
 clang -O2 -Wall -Wextra "$WORK/launcher.c" -o "$MACOS_DIR/$APP_NAME"
 
 echo "==> Writing Info.plist"
-cat > "$CONTENTS/Info.plist" <<'EOF'
+cat > "$CONTENTS/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -208,9 +210,9 @@ cat > "$CONTENTS/Info.plist" <<'EOF'
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>CFBundleShortVersionString</key>
-  <string>0.1.0</string>
+  <string>${APP_VERSION}</string>
   <key>CFBundleVersion</key>
-  <string>1</string>
+  <string>${APP_VERSION}</string>
   <key>LSMinimumSystemVersion</key>
   <string>13.0</string>
   <key>LSUIElement</key>
