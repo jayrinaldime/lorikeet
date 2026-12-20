@@ -6,7 +6,8 @@
   <key>ProgramArguments</key>
   <array>
     <string>__HOME__/.local/share/kokoro-tts/.venv/bin/python</string>
-    <string>__HOME__/.local/share/kokoro-tts/server.py</string>
+    <string>-m</string>
+    <string>kokoro_voice.server</string>
   </array>
   <key>WorkingDirectory</key><string>__HOME__/.local/share/kokoro-tts</string>
   <key>EnvironmentVariables</key>

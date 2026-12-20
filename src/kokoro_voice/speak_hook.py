@@ -105,9 +105,9 @@ def main():
     digest = reply_hash(text)
     if digest == load_last_reply_hash():
         return
-    import kokoro_client  # deployed next to this file; imported here so failures stay silent
+    from .kokoro_client import call  # imported here so failures stay silent
 
-    kokoro_client.call(
+    call(
         "reply", text=text, source="reply", timeout=2
     )  # returns immediately; service speaks async
     save_last_reply_hash(digest)

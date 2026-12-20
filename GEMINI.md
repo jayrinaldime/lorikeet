@@ -8,8 +8,8 @@ Follow this checklist whenever implementing an epic from [`epics/`](epics/README
 
 ## 2. Implement
 - Keep changes minimal and scoped to the epic's stories.
-- Reuse existing modules and conventions (`server.py`, `kokoro_client.py`, `speak_hook.py`, `menubar.py`, `deploy/kokoro`).
-- Remember to update `deploy/install.sh` if a new runtime Python module is added.
+- Reuse existing modules and conventions (`src/kokoro_voice/server.py`, `src/kokoro_voice/kokoro_client.py`, `src/kokoro_voice/speak_hook.py`, `src/kokoro_voice/menubar.py`, `deploy/kokoro`).
+- `deploy/install.sh` copies the entire `src/kokoro_voice/` package directory into `~/.local/share/kokoro-tts/kokoro_voice/`.
 
 ## 3. Format & Syntax Check (Before Tests)
 Always run formatting/lint checks and Python compilation **before** running unit tests:

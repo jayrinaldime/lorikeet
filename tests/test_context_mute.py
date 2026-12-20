@@ -1,8 +1,7 @@
 import json
 import time
 
-import context_mute
-import server
+from kokoro_voice import context_mute, server
 
 
 class TestEffectiveMuteState:

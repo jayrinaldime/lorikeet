@@ -18,7 +18,7 @@ from AppKit import (
 )
 from PyObjCTools import AppHelper
 
-from context_mute import (
+from .context_mute import (
     PollingWatcher,
     ScreenLockWatcher,
     is_focus_active,
@@ -26,16 +26,16 @@ from context_mute import (
     load_auto_mute_prefs,
     save_auto_mute_prefs,
 )
-from hotkey_recorder import record_hotkey, show_warning_alert
-from hotkeys import (
+from .hotkey_recorder import record_hotkey, show_warning_alert
+from .hotkeys import (
     DEFAULT_HOTKEYS,
     HotkeyManager,
     format_hotkey,
     load_hotkeys,
     save_hotkey,
 )
-from kokoro_client import call
-from selection import (
+from .kokoro_client import call
+from .selection import (
     ACCESSIBILITY_INSTRUCTIONS,
     capture_selected_text,
     is_accessibility_trusted,
@@ -239,10 +239,25 @@ class KokoroBar(rumps.App):
             name: rumps.MenuItem(label, callback=self._make_edit_hotkey_callback(name))
             for name, (label, _, _) in self.hotkey_actions.items()
         }
+        self.auto_mute_prefs = load_auto_mute_prefs(PREFS)
+        self.auto_mute_labels = {
+            "screen_lock": "Screen lock",
+            "mic": "Active microphone (calls)",
+            "focus": "Focus / Do Not Disturb",
+        }
+        self.auto_mute_items = {
+            key: rumps.MenuItem(label, callback=self._make_auto_mute_callback(key))
+            for key, label in self.auto_mute_labels.items()
+        }
+        self.auto_mute_menu = rumps.MenuItem("Auto-mute")
+        for key, item in self.auto_mute_items.items():
+            item.state = bool(self.auto_mute_prefs.get(key, False))
+            self.auto_mute_menu.add(item)
         self.menu = [
             self.status,
             None,
             self.mute,
+            self.auto_mute_menu,
             None,
             ("What to speak", list(self.modes.values())),
             (
@@ -274,30 +289,11 @@ class KokoroBar(rumps.App):
             self.replay_last_item,
             self.recent_menu,
             rumps.MenuItem("Restart service", callback=self.restart),
-            None,
-            rumps.MenuItem("Quit menu icon", callback=self.quit_app),
         ]
         self.settings = {}
         self.hotkey_config = load_hotkeys(PREFS)
         self.hotkeys = HotkeyManager()
         self._register_hotkeys()
-        self.auto_mute_prefs = load_auto_mute_prefs(PREFS)
-        self.auto_mute_labels = {
-            "screen_lock": "Screen lock",
-            "mic": "Active microphone (calls)",
-            "focus": "Focus / Do Not Disturb",
-        }
-        self.auto_mute_items = {
-            key: rumps.MenuItem(label, callback=self._make_auto_mute_callback(key))
-            for key, label in self.auto_mute_labels.items()
-        }
-        for key, item in self.auto_mute_items.items():
-            item.state = bool(self.auto_mute_prefs.get(key, False))
-        # Insert Auto-mute submenu right after Mute
-        self.menu.insert_after(
-            "Mute",
-            ("Auto-mute", list(self.auto_mute_items.values())),
-        )
         self.screen_lock_watcher = ScreenLockWatcher(
             lambda locked: AppHelper.callAfter(
                 self._on_context_mute, "screen_lock", locked
@@ -404,13 +400,6 @@ class KokoroBar(rumps.App):
             self.hotkey_config[name] = default_combo
             save_hotkey(name, default_combo, PREFS)
         self._register_hotkeys()
-
-    def quit_app(self, _):
-        self.hotkeys.unregister_all()
-        self.screen_lock_watcher.stop()
-        self.mic_watcher.stop()
-        self.focus_watcher.stop()
-        rumps.quit_application()
 
     def set_icon(self, state):
         if (state, self.icon_name) == self.icon_state:

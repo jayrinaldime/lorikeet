@@ -2,7 +2,7 @@ import logging
 
 import pytest
 
-from selection import (
+from kokoro_voice.selection import (
     ACCESSIBILITY_INSTRUCTIONS,
     capture_selected_text,
     read_clipboard_text,

@@ -6,7 +6,7 @@ LOG="$HOME/Library/Logs/kokoro-tts.log"
 RT="$HOME/.local/share/kokoro-tts"
 DOMAIN="gui/$(id -u)"
 
-kc() { "$RT/.venv/bin/python" "$RT/kokoro_client.py" "$@"; }
+kc() { PYTHONPATH="$RT" "$RT/.venv/bin/python" -m kokoro_voice.kokoro_client "$@"; }
 
 case "$1" in
   start)    launchctl bootstrap "$DOMAIN" "$PLIST" 2>/dev/null || launchctl kickstart "$DOMAIN/$LABEL"; echo started ;;
@@ -28,7 +28,7 @@ case "$1" in
 import json, sys
 from pathlib import Path
 sys.path.insert(0, "'"$RT"'")
-from kokoro_client import call
+from kokoro_voice.kokoro_client import call
 text = sys.stdin.read()
 if not text.strip():
     sys.exit(0)
@@ -46,7 +46,7 @@ print(json.dumps(call("speak", text=text, source="clipboard", force=True)))
 import json, sys
 from pathlib import Path
 sys.path.insert(0, "'"$RT"'")
-from kokoro_client import call
+from kokoro_voice.kokoro_client import call
 text = sys.stdin.read()
 if not text.strip():
     sys.exit(0)
@@ -71,7 +71,7 @@ print(json.dumps(call("speak", text=text, source="cli", force=True)))
     "$RT/.venv/bin/python" -c '
 import sys
 sys.path.insert(0, "'"$RT"'")
-from kokoro_client import call
+from kokoro_voice.kokoro_client import call
 items = call("history").get("items", [])
 if not items:
     print("No recent speech history.")
@@ -90,7 +90,7 @@ for item in items:
     "$RT/.venv/bin/python" -c '
 import json, sys
 sys.path.insert(0, "'"$RT"'")
-from kokoro_client import call
+from kokoro_voice.kokoro_client import call
 print(json.dumps(call("replay", index=int(sys.argv[1]))))
 ' "$IDX"
     ;;
@@ -140,7 +140,7 @@ print(token)
 import sys
 from pathlib import Path
 sys.path.insert(0, "'"$RT"'")
-from pronunciations import set_word_enabled
+from kokoro_voice.pronunciations import set_word_enabled
 path = Path(sys.argv[1])
 word = sys.argv[2]
 enabled = sys.argv[3] == "True"

@@ -22,7 +22,7 @@ import numpy as np
 import soundfile as sf
 from kokoro import KPipeline
 
-from pronunciations import apply_pronunciations
+from .pronunciations import apply_pronunciations
 
 SAMPLE_RATE = 24000
 SETTINGS_PATH = Path.home() / ".kokoro-tts" / "settings.json"

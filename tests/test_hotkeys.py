@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-from hotkeys import (
+from kokoro_voice.hotkeys import (
     _HOTKEY_SIGNATURE,
     CMD_KEY,
     CONTROL_KEY,

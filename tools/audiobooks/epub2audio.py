@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Convert a PDF book or document into per-chapter MP3 audiobook files using local Kokoro-82M."""
+"""Convert an EPUB book into per-chapter MP3 audiobook files using local Kokoro-82M."""
 
 from __future__ import annotations
 
 import argparse
+import posixpath
 import re
 import shutil
 import subprocess
@@ -13,22 +14,36 @@ import time
 import warnings
 from dataclasses import dataclass, field
 from pathlib import Path
+from urllib.parse import unquote
 
+import ebooklib
 import numpy as np
 import pymupdf
 import soundfile as sf
+from bs4 import BeautifulSoup, Tag, XMLParsedAsHTMLWarning
+from ebooklib import epub
 from tqdm import tqdm
 
 from companion_pdf import VisualItem, build_companion_pdf
-from pronunciations import (
-    apply_pronunciations,
-    find_book_pronunciations,
-    load_dictionary,
-)
+
+_ROOT_SRC = Path(__file__).resolve().parents[2] / "src"
+if _ROOT_SRC.is_dir() and str(_ROOT_SRC) not in sys.path:
+    sys.path.insert(0, str(_ROOT_SRC))
+try:
+    from kokoro_voice.pronunciations import (
+        apply_pronunciations,
+        find_book_pronunciations,
+        load_dictionary,
+    )
+except ImportError:
+    from pronunciations import (
+        apply_pronunciations,
+        find_book_pronunciations,
+        load_dictionary,
+    )
 
 SAMPLE_RATE = 24000
 AVG_WORDS_PER_MIN = 155
-DEFAULT_PAGES_PER_CHAPTER = 20
 
 VOICES: dict[str, list[str]] = {
     "American English (female)": [
@@ -60,47 +75,24 @@ VOICES: dict[str, list[str]] = {
 }
 ALL_VOICES = [v for vs in VOICES.values() for v in vs]
 
-_LIGATURES = str.maketrans(
-    {
-        "\ufb00": "ff",
-        "\ufb01": "fi",
-        "\ufb02": "fl",
-        "\ufb03": "ffi",
-        "\ufb04": "ffl",
-    }
-)
-
-_PAGE_NUM_RE = re.compile(
-    r"^(?:[-–—•·\s]*(?:page\s*)?(?:\d+|[ivxlcdm]+)[-–—•·\s]*)$",
-    re.IGNORECASE,
-)
-
 
 @dataclass
 class Chapter:
     index: int
     title: str
     paragraphs: list[str]
-    start_page: int  # 1-indexed inclusive
-    end_page: int  # 1-indexed inclusive
+    href: str
     visuals: list[VisualItem] = field(default_factory=list)
 
     @property
     def word_count(self) -> int:
         return sum(len(p.split()) for p in self.paragraphs)
 
-    @property
-    def page_label(self) -> str:
-        if self.start_page == self.end_page:
-            return f"p.{self.start_page}"
-        return f"pp.{self.start_page}-{self.end_page}"
-
 
 @dataclass
 class BookData:
     title: str
     author: str
-    total_pages: int
     chapters: list[Chapter]
     cover_bytes: bytes | None = None
     cover_ext: str = ".jpg"
@@ -110,392 +102,357 @@ class BookData:
         return [v for ch in self.chapters for v in ch.visuals]
 
 
-# ---------- PDF parsing & text cleanup ----------
+# ---------- EPUB parsing ----------
 
 
 def _clean_text(text: str) -> str:
-    """Normalize PDF artifacts, whitespace, and punctuation for natural TTS."""
-    text = text.translate(_LIGATURES)
+    """Normalize whitespace and punctuation for natural TTS pronunciation."""
     text = text.replace("\xad", "")  # soft hyphen
     text = text.replace("\u200b", "")  # zero-width space
-    # Normalize various Unicode spaces (NBSP, thin space, en/em space, etc.)
-    text = re.sub(r"[\xa0\u2000-\u200a\u202f\u205f\u3000]", " ", text)
-    # De-hyphenate words split across line breaks
-    text = re.sub(r"([A-Za-z])-\s*\n\s*([a-z])", r"\1\2", text)
-    # Join remaining line wraps inside a paragraph block
-    text = text.replace("\n", " ")
+    text = text.replace("\xa0", " ")  # non-breaking space
     text = text.replace("…", "...")
     text = re.sub(r"\s*[—–]\s*", ", ", text)
     text = re.sub(r"\s+", " ", text)
     return text.strip()
 
 
-def _is_standalone_page_number(
-    text: str, y0: float, y1: float, page_height: float
-) -> bool:
-    """Detect stray page numbers sitting in the top or bottom 8% margin."""
-    if page_height <= 0:
-        return False
-    in_header = y1 <= page_height * 0.08
-    in_footer = y0 >= page_height * 0.92
-    if not (in_header or in_footer):
-        return False
-    stripped = text.strip()
-    return len(stripped) <= 20 and bool(_PAGE_NUM_RE.match(stripped))
+def _flatten_toc(toc_items) -> dict[str, str]:
+    """Map normalized href (without fragment) -> TOC title."""
+    mapping: dict[str, str] = {}
+
+    def walk(items):
+        for item in items:
+            if isinstance(item, epub.Link):
+                href = unquote(item.href.split("#", 1)[0])
+                title = _clean_text(item.title or "")
+                if href and title and href not in mapping:
+                    mapping[href] = title
+            elif isinstance(item, tuple) and len(item) == 2:
+                section, children = item
+                if isinstance(section, epub.Section) and getattr(section, "href", None):
+                    href = unquote(section.href.split("#", 1)[0])
+                    title = _clean_text(section.title or "")
+                    if href and title and href not in mapping:
+                        mapping[href] = title
+                walk(children)
+
+    walk(toc_items)
+    return mapping
 
 
-def _rect_contains_center(outer: pymupdf.Rect, inner: pymupdf.Rect) -> bool:
-    cx = (inner.x0 + inner.x1) / 2.0
-    cy = (inner.y0 + inner.y1) / 2.0
-    return outer.x0 <= cx <= outer.x1 and outer.y0 <= cy <= outer.y1
+def _extract_cover(book: epub.EpubBook) -> tuple[bytes | None, str]:
+    """Attempt to extract cover image bytes and file extension from the EPUB."""
+    # 1. Explicit cover item
+    for item in book.get_items_of_type(ebooklib.ITEM_COVER):
+        ext = Path(item.get_name()).suffix.lower() or ".jpg"
+        return item.get_content(), ext
+
+    # 2. Metadata cover reference
+    cover_id = None
+    for _, meta in book.get_metadata("OPF", "cover"):
+        if isinstance(meta, dict) and meta.get("content"):
+            cover_id = meta["content"]
+            break
+    if cover_id:
+        item = book.get_item_with_id(cover_id)
+        if item is not None:
+            ext = Path(item.get_name()).suffix.lower() or ".jpg"
+            return item.get_content(), ext
+
+    # 3. Image item with "cover" in its name or id
+    for item in book.get_items_of_type(ebooklib.ITEM_IMAGE):
+        name = (item.get_name() or "").lower()
+        item_id = (item.get_id() or "").lower()
+        if "cover" in name or "cover" in item_id:
+            ext = Path(name).suffix.lower() or ".jpg"
+            return item.get_content(), ext
+
+    return None, ".jpg"
 
 
-def _extract_page_elements(
-    page: pymupdf.Page,
-    page_num: int,
+def _resolve_epub_image(
+    book: epub.EpubBook,
+    doc_href: str,
+    img_src: str,
+) -> bytes | None:
+    """Resolve an <img src=...> relative to the chapter href and return bytes if non-decorative."""
+    if not img_src or img_src.startswith("data:"):
+        return None
+    clean_src = unquote(img_src.split("#", 1)[0].split("?", 1)[0])
+    doc_dir = posixpath.dirname(doc_href)
+    candidate = (
+        posixpath.normpath(posixpath.join(doc_dir, clean_src))
+        if doc_dir
+        else posixpath.normpath(clean_src)
+    )
+
+    item = book.get_item_with_href(candidate)
+    if item is None:
+        item = book.get_item_with_href(clean_src.lstrip("./"))
+    if item is None:
+        target_name = posixpath.basename(clean_src)
+        for img_item in book.get_items_of_type(ebooklib.ITEM_IMAGE):
+            if posixpath.basename(img_item.get_name() or "") == target_name:
+                item = img_item
+                break
+    if item is None:
+        return None
+
+    data = item.get_content()
+    if not data or len(data) < 2048:
+        return None
+    try:
+        pix = pymupdf.Pixmap(data)
+        if pix.width < 80 or pix.height < 80:
+            return None
+    except Exception:
+        return None
+    return data
+
+
+def _extract_paragraphs_and_visuals(
+    soup: BeautifulSoup,
+    book: epub.EpubBook,
+    doc_href: str,
     chapter_index: int,
     chapter_title: str,
-    fig_counter: list[int],
-    tbl_counter: list[int],
-    margin_top: float = 0.0,
-    margin_bottom: float = 0.0,
     extract_visuals: bool = True,
 ) -> tuple[list[str], list[VisualItem]]:
-    """Extract cleaned paragraphs plus figures/tables in reading order from a PDF page."""
-    page_height = page.rect.height
-    blocks = page.get_text("blocks", sort=True)
-
-    table_rects: list[pymupdf.Rect] = []
-    image_rects: list[pymupdf.Rect] = []
-
-    if extract_visuals:
-        try:
-            for tbl in page.find_tables().tables:
-                r = pymupdf.Rect(tbl.bbox)
-                if r.width >= 60 and r.height >= 35:
-                    table_rects.append(r)
-        except Exception:
-            pass
-
-        seen_xrefs: set[int] = set()
-        for img_info in page.get_images(full=True):
-            xref = img_info[0]
-            if xref in seen_xrefs:
-                continue
-            seen_xrefs.add(xref)
-            try:
-                for r in page.get_image_rects(xref):
-                    if r.width < 60 or r.height < 60:
-                        continue
-                    if margin_top > 0 and r.y1 <= margin_top:
-                        continue
-                    if margin_bottom > 0 and r.y0 >= page_height - margin_bottom:
-                        continue
-                    if any(_rect_contains_center(tr, r) for tr in table_rects):
-                        continue
-                    image_rects.append(r)
-            except Exception:
-                pass
-
-    # Build ordered stream of (y0, x0, kind, payload)
-    items: list[tuple[float, float, str, object]] = []
-
-    for r in table_rects:
-        items.append((r.y0, r.x0, "table", r))
-    for r in image_rects:
-        items.append((r.y0, r.x0, "image", r))
-
-    for block in blocks:
-        x0, y0, x1, y1, raw_text, _block_no, block_type = block
-        if block_type != 0:
-            continue
-        if margin_top > 0 and y1 <= margin_top:
-            continue
-        if margin_bottom > 0 and y0 >= page_height - margin_bottom:
-            continue
-        if _is_standalone_page_number(raw_text, y0, y1, page_height):
-            continue
-        b_rect = pymupdf.Rect(x0, y0, x1, y1)
-        if any(_rect_contains_center(tr, b_rect) for tr in table_rects):
-            continue
-        cleaned = _clean_text(raw_text)
-        if cleaned:
-            items.append((y0, x0, "text", cleaned))
-
-    items.sort(key=lambda it: (round(it[0] / 12.0), it[1]))
+    """Extract readable paragraphs plus figures/tables in reading order."""
+    body = soup.body or soup
+    for tag in body.find_all(["script", "style", "noscript", "nav", "head"]):
+        tag.decompose()
 
     paragraphs: list[str] = []
     visuals: list[VisualItem] = []
+    fig_counter = 0
+    tbl_counter = 0
+    seen_imgs: set[str] = set()
 
-    for _y0, _x0, kind, payload in items:
-        if kind == "text":
-            paragraphs.append(payload)  # type: ignore[arg-type]
-        elif kind == "table":
-            r = payload  # type: ignore[assignment]
-            try:
-                clip = (r + (-4, -4, 4, 4)) & page.rect
-                png_bytes = page.get_pixmap(clip=clip, dpi=180, alpha=False).tobytes(
-                    "png"
-                )
-            except Exception:
+    if not extract_visuals:
+        block_tags = {"h1", "h2", "h3", "h4", "h5", "h6", "p", "li", "blockquote"}
+        for el in body.find_all(block_tags):
+            if isinstance(el, Tag) and el.find(block_tags) is not None:
                 continue
-            tbl_counter[0] += 1
+            text = _clean_text(el.get_text(" ", strip=True))
+            if text:
+                paragraphs.append(text)
+        return paragraphs, visuals
+
+    block_tags = {
+        "h1",
+        "h2",
+        "h3",
+        "h4",
+        "h5",
+        "h6",
+        "p",
+        "li",
+        "blockquote",
+        "table",
+        "img",
+        "figcaption",
+    }
+
+    for el in body.find_all(block_tags):
+        if not isinstance(el, Tag):
+            continue
+        # Skip elements nested inside a table (the whole table is handled as a VisualItem)
+        if el.name != "table" and el.find_parent("table") is not None:
+            continue
+
+        if el.name == "table":
+            if el.find_parent("table") is not None:
+                continue
+            rows = el.find_all("tr")
+            cells = el.find_all(["td", "th"])
+            if len(rows) < 2 or len(cells) < 2:
+                continue
+            tbl_counter += 1
+            caption_tag = el.find("caption")
+            cap_text = (
+                _clean_text(caption_tag.get_text(" ", strip=True))
+                if caption_tag
+                else ""
+            )
             v = VisualItem(
-                uid=f"ch{chapter_index}_tbl{tbl_counter[0]}",
+                uid=f"ch{chapter_index}_tbl{tbl_counter}",
                 chapter_index=chapter_index,
                 chapter_title=chapter_title,
                 kind="Table",
-                label=f"Table {tbl_counter[0]}",
-                image_bytes=png_bytes,
-                source_page=page_num,
+                label=f"Table {tbl_counter}",
+                caption=cap_text,
+                table_html=str(el),
             )
             visuals.append(v)
             paragraphs.append(v.marker_token)
-        elif kind == "image":
-            r = payload  # type: ignore[assignment]
-            try:
-                clip = (r + (-4, -4, 4, 4)) & page.rect
-                png_bytes = page.get_pixmap(clip=clip, dpi=180, alpha=False).tobytes(
-                    "png"
-                )
-            except Exception:
+            continue
+
+        if el.name == "img":
+            src = el.get("src") or ""
+            if not src or src in seen_imgs:
                 continue
-            fig_counter[0] += 1
+            img_bytes = _resolve_epub_image(book, doc_href, src)
+            if img_bytes is None:
+                continue
+            seen_imgs.add(src)
+            fig_counter += 1
+            cap_text = ""
+            fig_parent = el.find_parent("figure")
+            if fig_parent:
+                fc = fig_parent.find("figcaption")
+                if fc:
+                    cap_text = _clean_text(fc.get_text(" ", strip=True))
+            if not cap_text:
+                cap_text = _clean_text(el.get("alt") or "")
             v = VisualItem(
-                uid=f"ch{chapter_index}_fig{fig_counter[0]}",
+                uid=f"ch{chapter_index}_fig{fig_counter}",
                 chapter_index=chapter_index,
                 chapter_title=chapter_title,
                 kind="Figure",
-                label=f"Figure {fig_counter[0]}",
-                image_bytes=png_bytes,
-                source_page=page_num,
+                label=f"Figure {fig_counter}",
+                caption=cap_text,
+                image_bytes=img_bytes,
             )
             visuals.append(v)
             paragraphs.append(v.marker_token)
+            continue
+
+        # Text blocks: avoid duplicating nested blocks like <blockquote><p>...</p></blockquote>
+        text_blocks = {
+            "h1",
+            "h2",
+            "h3",
+            "h4",
+            "h5",
+            "h6",
+            "p",
+            "li",
+            "blockquote",
+            "figcaption",
+        }
+        if el.find(text_blocks) is not None:
+            continue
+        text = _clean_text(el.get_text(" ", strip=True))
+        if text:
+            paragraphs.append(text)
+
+    if not paragraphs:
+        raw = body.get_text("\n", strip=True)
+        for line in raw.splitlines():
+            text = _clean_text(line)
+            if text:
+                paragraphs.append(text)
 
     return paragraphs, visuals
 
 
-def _merge_cross_page_paragraphs(page_para_lists: list[list[str]]) -> list[str]:
-    """Merge paragraphs that were split across a PDF page break."""
-    merged: list[str] = []
-    terminal_chars = (".", "!", "?", ":", '"', "'", "”", "’", ")", "]")
+def _guess_title(
+    soup: BeautifulSoup, toc_map: dict[str, str], href: str, index: int
+) -> str:
+    """Pick the best human-readable title for a chapter."""
+    norm_href = unquote(href)
+    if norm_href in toc_map:
+        return toc_map[norm_href]
+    basename = Path(norm_href).name
+    for k, v in toc_map.items():
+        if Path(k).name == basename:
+            return v
 
-    for page_paras in page_para_lists:
-        for i, para in enumerate(page_paras):
-            if (
-                i == 0
-                and merged
-                and not merged[-1].endswith(terminal_chars)
-                and (para[0].islower() or para[0] in ("(", ",", ";"))
-            ):
-                if (
-                    merged[-1].endswith("-")
-                    and len(merged[-1]) >= 2
-                    and merged[-1][-2].isalpha()
-                    and para[0].islower()
-                ):
-                    merged[-1] = merged[-1][:-1] + para
-                else:
-                    merged[-1] = f"{merged[-1]} {para}"
-            else:
-                merged.append(para)
+    for tag_name in ("h1", "h2", "h3"):
+        heading = soup.find(tag_name)
+        if heading:
+            t = _clean_text(heading.get_text(" ", strip=True))
+            if t and len(t) <= 120:
+                return t
 
-    return merged
+    if soup.title and soup.title.string:
+        t = _clean_text(soup.title.string)
+        if t and t.lower() not in {"unknown", "untitled", "chapter"} and len(t) <= 120:
+            return t
 
-
-def _extract_cover(doc: pymupdf.Document) -> tuple[bytes | None, str]:
-    """Render the first page as a JPEG cover image."""
-    if len(doc) == 0:
-        return None, ".jpg"
-    try:
-        pix = doc[0].get_pixmap(dpi=150, alpha=False)
-        return pix.tobytes("jpeg"), ".jpg"
-    except Exception:
-        return None, ".jpg"
+    return f"Chapter {index}"
 
 
-def _build_toc_ranges(
-    toc: list[list],
-    total_pages: int,
-    toc_level: int | None,
-) -> list[tuple[str, int, int]]:
-    """Convert PDF TOC entries into (title, start_page, end_page) 1-indexed tuples."""
-    if not toc:
-        return []
+def parse_epub(epub_path: Path, extract_visuals: bool = True) -> BookData:
+    """Parse an EPUB file into metadata, cover art, and ordered chapters."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        book = epub.read_epub(str(epub_path))
 
-    if toc_level is not None:
-        selected_level = toc_level
-    else:
-        # Pick the shallowest level that has at least 2 entries (handles single-root TOCs)
-        levels = sorted({entry[0] for entry in toc if entry[2] >= 1})
-        selected_level = levels[0] if levels else 1
-        for lvl in levels:
-            if sum(1 for e in toc if e[0] == lvl and e[2] >= 1) >= 2:
-                selected_level = lvl
-                break
+    title_meta = book.get_metadata("DC", "title")
+    title = (
+        _clean_text(title_meta[0][0])
+        if title_meta and title_meta[0][0]
+        else epub_path.stem
+    )
 
-    entries: list[tuple[str, int]] = []
-    for level, title, page in toc:
-        if level <= selected_level and 1 <= page <= total_pages:
-            clean_title = _clean_text(title) or f"Page {page}"
-            # Avoid duplicate consecutive entries pointing to the exact same page
-            if entries and entries[-1][1] == page:
-                if level == selected_level:
-                    entries[-1] = (clean_title, page)
-                continue
-            entries.append((clean_title, page))
+    creator_meta = book.get_metadata("DC", "creator")
+    author = (
+        _clean_text(creator_meta[0][0])
+        if creator_meta and creator_meta[0][0]
+        else "Unknown Author"
+    )
 
-    if not entries:
-        return []
+    cover_bytes, cover_ext = _extract_cover(book)
+    toc_map = _flatten_toc(book.toc)
 
-    ranges: list[tuple[str, int, int]] = []
-    for i, (title, start_p) in enumerate(entries):
-        if i + 1 < len(entries):
-            next_start = entries[i + 1][1]
-            end_p = max(start_p, next_start - 1)
-        else:
-            end_p = total_pages
-        ranges.append((title, start_p, end_p))
+    chapters: list[Chapter] = []
+    seen_ids: set[str] = set()
 
-    return ranges
-
-
-def _build_page_chunk_ranges(
-    total_pages: int, pages_per_chapter: int
-) -> list[tuple[str, int, int]]:
-    """Split a PDF into fixed-size page chunks."""
-    ranges: list[tuple[str, int, int]] = []
-    for start_p in range(1, total_pages + 1, pages_per_chapter):
-        end_p = min(total_pages, start_p + pages_per_chapter - 1)
-        title = f"Page {start_p}" if start_p == end_p else f"Pages {start_p}-{end_p}"
-        ranges.append((title, start_p, end_p))
-    return ranges
-
-
-def parse_selection(
-    spec: str, total: int, unit_name: str = "Chapter"
-) -> list[tuple[int, int]]:
-    """Parse a 1-indexed range spec like '1-3,5,8-' into ordered (start, end) tuples."""
-    ranges: list[tuple[int, int]] = []
-    for part in spec.split(","):
-        part = part.strip()
-        if not part:
+    # Walk spine in reading order
+    spine_items = []
+    for item_id, _linear in book.spine:
+        if item_id in seen_ids:
             continue
-        if "-" in part:
-            start_s, end_s = part.split("-", 1)
-            start = int(start_s) if start_s.strip() else 1
-            end = int(end_s) if end_s.strip() else total
-            if start < 1 or end > total or start > end:
-                raise ValueError(
-                    f"Invalid {unit_name.lower()} range '{part}' (valid: 1-{total})"
-                )
-            ranges.append((start, end))
-        else:
-            idx = int(part)
-            if idx < 1 or idx > total:
-                raise ValueError(f"{unit_name} {idx} out of range (valid: 1-{total})")
-            ranges.append((idx, idx))
-    return ranges
+        seen_ids.add(item_id)
+        item = book.get_item_with_id(item_id)
+        if item is not None and item.get_type() == ebooklib.ITEM_DOCUMENT:
+            spine_items.append(item)
 
+    # Fallback if spine is empty
+    if not spine_items:
+        spine_items = list(book.get_items_of_type(ebooklib.ITEM_DOCUMENT))
 
-def parse_pdf(
-    pdf_path: Path,
-    toc_level: int | None = None,
-    pages_per_chapter: int | None = None,
-    page_spec: str | None = None,
-    margin_top: float = 0.0,
-    margin_bottom: float = 0.0,
-    include_cover: bool = True,
-    extract_visuals: bool = True,
-) -> BookData:
-    """Parse a PDF file into metadata, cover art, and ordered chapters."""
-    with pymupdf.open(str(pdf_path)) as doc:
-        total_pages = len(doc)
-        if total_pages == 0:
-            raise ValueError("PDF has 0 pages.")
+    for item in spine_items:
+        raw_html = item.get_content()
+        with warnings.catch_warnings():
+            warnings.filterwarnings("ignore", category=XMLParsedAsHTMLWarning)
+            soup = BeautifulSoup(raw_html, "lxml")
 
-        meta = doc.metadata or {}
-        title = _clean_text(meta.get("title") or "") or pdf_path.stem
-        author = _clean_text(meta.get("author") or "") or "Unknown Author"
-        cover_bytes, cover_ext = (
-            _extract_cover(doc) if include_cover else (None, ".jpg")
+        idx = len(chapters) + 1
+        ch_title = _guess_title(soup, toc_map, item.get_name(), idx)
+        paragraphs, visuals = _extract_paragraphs_and_visuals(
+            soup=soup,
+            book=book,
+            doc_href=item.get_name(),
+            chapter_index=idx,
+            chapter_title=ch_title,
+            extract_visuals=extract_visuals,
         )
+        if not paragraphs:
+            continue
 
-        # Decide how to partition pages into chapters
-        if page_spec:
-            selected_ranges = parse_selection(page_spec, total_pages, unit_name="Page")
-            section_ranges: list[tuple[str, int, int]] = []
-            for start_p, end_p in selected_ranges:
-                if pages_per_chapter and (end_p - start_p + 1) > pages_per_chapter:
-                    for s in range(start_p, end_p + 1, pages_per_chapter):
-                        e = min(end_p, s + pages_per_chapter - 1)
-                        lbl = f"Page {s}" if s == e else f"Pages {s}-{e}"
-                        section_ranges.append((lbl, s, e))
-                else:
-                    lbl = (
-                        f"Page {start_p}"
-                        if start_p == end_p
-                        else f"Pages {start_p}-{end_p}"
-                    )
-                    section_ranges.append((lbl, start_p, end_p))
-        elif pages_per_chapter is not None:
-            section_ranges = _build_page_chunk_ranges(total_pages, pages_per_chapter)
-        else:
-            toc = doc.get_toc()
-            section_ranges = _build_toc_ranges(toc, total_pages, toc_level=toc_level)
-            if not section_ranges:
-                section_ranges = _build_page_chunk_ranges(
-                    total_pages, DEFAULT_PAGES_PER_CHAPTER
-                )
+        # Skip tiny non-content pages (e.g., blank page or stray page number)
+        word_count = sum(
+            len(p.split()) for p in paragraphs if not p.startswith("__VISUAL_MARKER_")
+        )
+        if word_count < 3 and not visuals:
+            continue
 
-        chapters: list[Chapter] = []
-        for ch_title, start_p, end_p in section_ranges:
-            ch_idx = len(chapters) + 1
-            fig_counter = [0]
-            tbl_counter = [0]
-            page_para_lists: list[list[str]] = []
-            ch_visuals: list[VisualItem] = []
-
-            for p in range(start_p, end_p + 1):
-                paras, visuals = _extract_page_elements(
-                    doc[p - 1],
-                    page_num=p,
-                    chapter_index=ch_idx,
-                    chapter_title=ch_title,
-                    fig_counter=fig_counter,
-                    tbl_counter=tbl_counter,
-                    margin_top=margin_top,
-                    margin_bottom=margin_bottom,
-                    extract_visuals=extract_visuals,
-                )
-                page_para_lists.append(paras)
-                ch_visuals.extend(visuals)
-
-            paragraphs = _merge_cross_page_paragraphs(page_para_lists)
-            word_count = sum(
-                len(p.split())
-                for p in paragraphs
-                if not p.startswith("__VISUAL_MARKER_")
+        chapters.append(
+            Chapter(
+                index=idx,
+                title=ch_title,
+                paragraphs=paragraphs,
+                href=item.get_name(),
+                visuals=visuals,
             )
-            if word_count < 3 and not ch_visuals:
-                continue
-
-            chapters.append(
-                Chapter(
-                    index=ch_idx,
-                    title=ch_title,
-                    paragraphs=paragraphs,
-                    start_page=start_p,
-                    end_page=end_p,
-                    visuals=ch_visuals,
-                )
-            )
+        )
 
     return BookData(
         title=title,
         author=author,
-        total_pages=total_pages,
         chapters=chapters,
         cover_bytes=cover_bytes,
         cover_ext=cover_ext,
@@ -523,6 +480,7 @@ def split_into_chunks(text: str, max_len: int = 350) -> list[str]:
             continue
         if len(sent) > max_len:
             flush()
+            # Break long sentences at commas/semicolons, or whitespace as last resort
             while len(sent) > max_len:
                 cut = max(sent.rfind(", ", 0, max_len), sent.rfind("; ", 0, max_len))
                 if cut < max_len // 3:
@@ -640,6 +598,7 @@ def synthesize_chapter_to_wav(
         if not first_norm.startswith(title_norm):
             paragraphs.insert(0, chapter.title)
 
+    # Flatten into (chunk_text, is_end_of_paragraph)
     work_items: list[tuple[str, bool]] = []
     for para in paragraphs:
         chunks = split_into_chunks(para)
@@ -700,6 +659,32 @@ def synthesize_chapter_to_wav(
 # ---------- CLI helpers ----------
 
 
+def parse_chapter_selection(spec: str, total: int) -> set[int]:
+    """Parse a chapter selection string like '1-3,5,8-' into 1-based indices."""
+    selected: set[int] = set()
+    for part in spec.split(","):
+        part = part.strip()
+        if not part:
+            continue
+        if "-" in part:
+            start_s, end_s = part.split("-", 1)
+            start = int(start_s) if start_s.strip() else 1
+            end = int(end_s) if end_s.strip() else total
+            if start < 1 or end > total or start > end:
+                raise ValueError(
+                    f"Invalid chapter range '{part}' (book has {total} chapters)"
+                )
+            selected.update(range(start, end + 1))
+        else:
+            idx = int(part)
+            if idx < 1 or idx > total:
+                raise ValueError(
+                    f"Chapter {idx} out of range (book has {total} chapters)"
+                )
+            selected.add(idx)
+    return selected
+
+
 def format_duration(seconds: float) -> str:
     mins, secs = divmod(int(round(seconds)), 60)
     hours, mins = divmod(mins, 60)
@@ -718,17 +703,14 @@ def print_voices() -> None:
 def print_chapters(book: BookData) -> None:
     print(f"Title:    {book.title}")
     print(f"Author:   {book.author}")
-    print(f"Pages:    {book.total_pages}")
     print(f"Chapters: {len(book.chapters)}")
     print()
     total_words = 0
     for ch in book.chapters:
         total_words += ch.word_count
         est_sec = (ch.word_count / AVG_WORDS_PER_MIN) * 60
-        title_col = ch.title if len(ch.title) <= 48 else ch.title[:45] + "..."
         print(
-            f"  {ch.index:3d}. {title_col:<48} {ch.page_label:<12} "
-            f"{ch.word_count:6d} words  (~{format_duration(est_sec)})"
+            f"  {ch.index:3d}. {ch.title:<55} {ch.word_count:6d} words  (~{format_duration(est_sec)})"
         )
     est_total = (total_words / AVG_WORDS_PER_MIN) * 60
     print()
@@ -737,15 +719,15 @@ def print_chapters(book: BookData) -> None:
 
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
-        prog="pdf2audio",
-        description="Convert a PDF into per-chapter MP3 audiobook files using Kokoro-82M.",
+        prog="epub2audio",
+        description="Convert an EPUB book into per-chapter MP3 audiobook files using Kokoro-82M.",
     )
-    p.add_argument("pdf", nargs="?", type=Path, help="Path to the .pdf file")
+    p.add_argument("epub", nargs="?", type=Path, help="Path to the .epub file")
     p.add_argument(
         "-o",
         "--output",
         type=Path,
-        help="Output directory (default: <book>_audiobook next to the PDF)",
+        help="Output directory (default: <book>_audiobook next to the EPUB)",
     )
     p.add_argument(
         "-v",
@@ -762,36 +744,6 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument(
         "-c", "--chapters", help="Chapters to convert, e.g. '1-3,5' or '2-' (1-indexed)"
-    )
-    p.add_argument(
-        "-p",
-        "--pages",
-        help="Specific pages to convert, e.g. '38-60' or '1-5,10-15' (1-indexed)",
-    )
-    p.add_argument(
-        "--toc-level",
-        type=int,
-        help="Max PDF bookmark/TOC depth for chapter splitting (default: auto)",
-    )
-    p.add_argument(
-        "--pages-per-chapter",
-        type=int,
-        help=f"Split into fixed N-page chapters instead of TOC (fallback default when no TOC: {DEFAULT_PAGES_PER_CHAPTER})",
-    )
-    p.add_argument(
-        "--margin-top",
-        type=float,
-        default=0.0,
-        help="Skip text within top N points (headers)",
-    )
-    p.add_argument(
-        "--margin-bottom",
-        type=float,
-        default=0.0,
-        help="Skip text within bottom N points (footers)",
-    )
-    p.add_argument(
-        "--no-cover", action="store_true", help="Do not embed page 1 as MP3 cover art"
     )
     p.add_argument(
         "--bitrate",
@@ -846,42 +798,17 @@ def main(argv: list[str] | None = None) -> int:
         print_voices()
         return 0
 
-    if not args.pdf:
-        parser.error("the following arguments are required: pdf")
+    if not args.epub:
+        parser.error("the following arguments are required: epub")
 
-    if args.pages_per_chapter is not None and args.pages_per_chapter < 1:
-        print("Error: --pages-per-chapter must be >= 1", file=sys.stderr)
+    epub_path: Path = args.epub.expanduser().resolve()
+    if not epub_path.is_file():
+        print(f"Error: EPUB file not found: {epub_path}", file=sys.stderr)
         return 1
 
-    if args.toc_level is not None and args.toc_level < 1:
-        print("Error: --toc-level must be >= 1", file=sys.stderr)
-        return 1
-
-    pdf_path: Path = args.pdf.expanduser().resolve()
-    if not pdf_path.is_file():
-        print(f"Error: PDF file not found: {pdf_path}", file=sys.stderr)
-        return 1
-
-    try:
-        book = parse_pdf(
-            pdf_path=pdf_path,
-            toc_level=args.toc_level,
-            pages_per_chapter=args.pages_per_chapter,
-            page_spec=args.pages,
-            margin_top=args.margin_top,
-            margin_bottom=args.margin_bottom,
-            include_cover=not args.no_cover,
-            extract_visuals=not args.no_companion_pdf,
-        )
-    except ValueError as e:
-        print(f"Error: {e}", file=sys.stderr)
-        return 1
-
+    book = parse_epub(epub_path, extract_visuals=not args.no_companion_pdf)
     if not book.chapters:
-        print(
-            "Error: No readable text found in PDF (it may be a scanned image PDF without OCR).",
-            file=sys.stderr,
-        )
+        print("Error: No readable chapters found in EPUB.", file=sys.stderr)
         return 1
 
     if args.list_chapters:
@@ -901,19 +828,16 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.chapters:
         try:
-            selected_ranges = parse_selection(
-                args.chapters, len(book.chapters), unit_name="Chapter"
-            )
+            selected = parse_chapter_selection(args.chapters, len(book.chapters))
         except ValueError as e:
             print(f"Error: {e}", file=sys.stderr)
             return 1
-        selected = {i for start, end in selected_ranges for i in range(start, end + 1)}
         chapters_to_run = [ch for ch in book.chapters if ch.index in selected]
     else:
         chapters_to_run = book.chapters
 
     out_dir: Path = (
-        (args.output or pdf_path.parent / f"{pdf_path.stem}_audiobook")
+        (args.output or epub_path.parent / f"{epub_path.stem}_audiobook")
         .expanduser()
         .resolve()
     )
@@ -939,7 +863,7 @@ def main(argv: list[str] | None = None) -> int:
             entries, rules = load_dictionary(global_path=dict_path, override_path=None)
             print(f"Dict:     {dict_path}")
         else:
-            override_path = find_book_pronunciations(pdf_path)
+            override_path = find_book_pronunciations(epub_path)
             entries, rules = load_dictionary(override_path=override_path)
             if override_path is not None:
                 print(f"Dict:     default + {override_path.name}")
@@ -958,9 +882,7 @@ def main(argv: list[str] | None = None) -> int:
 
     print(f"Book:     {book.title} — {book.author}")
     print(f"Voice:    {args.voice} (speed {args.speed}x)")
-    print(
-        f"Chapters: {len(chapters_to_run)} of {len(book.chapters)} ({book.total_pages} pages)"
-    )
+    print(f"Chapters: {len(chapters_to_run)} of {len(book.chapters)}")
     print(f"Output:   {out_dir}")
     print()
 
@@ -987,7 +909,7 @@ def main(argv: list[str] | None = None) -> int:
         pipeline = KPipeline(lang_code=lang_code, repo_id="hexgrad/Kokoro-82M")
     print(f"Model ready ({time.monotonic() - t0:.1f}s)\n", flush=True)
 
-    with tempfile.TemporaryDirectory(prefix="pdf2audio_") as tmp_dir_str:
+    with tempfile.TemporaryDirectory(prefix="epub2audio_") as tmp_dir_str:
         tmp_dir = Path(tmp_dir_str)
         cover_path: Path | None = None
         if book.cover_bytes:

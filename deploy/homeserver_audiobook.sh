@@ -30,10 +30,11 @@ case "$cmd" in
     deploy)
         ssh "$HOST" "mkdir -p $REMOTE_DIR/inbox/epub $REMOTE_DIR/inbox/pdf $REMOTE_DIR/output $REMOTE_DIR/logs"
         rsync -avz \
-            "$REPO_DIR/companion_pdf.py" \
-            "$REPO_DIR/epub2audio.py" \
-            "$REPO_DIR/pdf2audio.py" \
-            "$REPO_DIR/batch_convert.py" \
+            "$REPO_DIR/src/kokoro_voice/pronunciations.py" \
+            "$REPO_DIR/tools/audiobooks/companion_pdf.py" \
+            "$REPO_DIR/tools/audiobooks/epub2audio.py" \
+            "$REPO_DIR/tools/audiobooks/pdf2audio.py" \
+            "$REPO_DIR/tools/audiobooks/batch_convert.py" \
             "$HOST:$REMOTE_DIR/"
         ssh "$HOST" "chmod +x $REMOTE_DIR/epub2audio.py $REMOTE_DIR/pdf2audio.py $REMOTE_DIR/batch_convert.py"
         echo "Deployed converter scripts to $HOST:$REMOTE_DIR"

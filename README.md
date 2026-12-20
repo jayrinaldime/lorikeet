@@ -130,9 +130,9 @@ kokoro pronounce edit | enable <word> | disable <word>
 
 Low-level access (any socket command, see [docs/DESIGN.md](docs/DESIGN.md)):
 ```bash
-~/.local/share/kokoro-tts/.venv/bin/python ~/.local/share/kokoro-tts/kokoro_client.py queue
-~/.local/share/kokoro-tts/.venv/bin/python ~/.local/share/kokoro-tts/kokoro_client.py settings_set '{"mode":"full"}'
-~/.local/share/kokoro-tts/.venv/bin/python ~/.local/share/kokoro-tts/kokoro_client.py auto_mute_set '{"reason":"screen_lock","active":false}'
+PYTHONPATH=~/.local/share/kokoro-tts ~/.local/share/kokoro-tts/.venv/bin/python -m kokoro_voice.kokoro_client queue
+PYTHONPATH=~/.local/share/kokoro-tts ~/.local/share/kokoro-tts/.venv/bin/python -m kokoro_voice.kokoro_client settings_set '{"mode":"full"}'
+PYTHONPATH=~/.local/share/kokoro-tts ~/.local/share/kokoro-tts/.venv/bin/python -m kokoro_voice.kokoro_client auto_mute_set '{"reason":"screen_lock","active":false}'
 ```
 
 ### Turn It Off
@@ -160,19 +160,19 @@ Details in [docs/DESIGN.md](docs/DESIGN.md). Requirements in [docs/PRD.md](docs/
 
 | Path | Purpose |
 |---|---|
-| `server.py` | Service: model, FIFO queue engine, pause/resume, history/replay, per-source voices, runtime auto-mute, Unix-socket & loopback HTTP servers |
-| `kokoro_client.py` | Socket client shared by hook, menu bar, and CLI |
-| `speak_hook.py` | Antigravity `Stop` hook: skips muted/subagent/duplicate turns and sends the reply |
-| `menubar.py` | Menu bar app (`rumps` + SF Symbols, badge, recorder UI, auto-mute submenu) |
-| `hotkeys.py` | Global macOS hotkey manager (Carbon `RegisterEventHotKey`) |
-| `hotkey_recorder.py` | AppKit local key-monitor UI for live shortcut rebinding |
-| `selection.py` | Clipboard reader & Accessibility-guarded selection capture |
-| `context_mute.py` | Effective mute state + screen lock, CoreAudio mic, and Focus/DND watchers |
-| `pronunciations.py` | Shared YAML pronunciation dictionary & built-in normalization rules |
-| `epub2audio.py` | CLI tool to convert an EPUB into per-chapter MP3 audiobooks |
-| `pdf2audio.py` | CLI tool to convert a PDF into per-chapter MP3 audiobooks |
-| `companion_pdf.py` | Companion Visuals PDF generator (figures, graphs, and tables) |
-| `batch_convert.py` | Batch-convert a folder of EPUBs and PDFs to MP3 audiobooks |
+| `src/kokoro_voice/server.py` | Service: model, FIFO queue engine, pause/resume, history/replay, per-source voices, runtime auto-mute, Unix-socket & loopback HTTP servers |
+| `src/kokoro_voice/kokoro_client.py` | Socket client shared by hook, menu bar, and CLI |
+| `src/kokoro_voice/speak_hook.py` | Antigravity `Stop` hook: skips muted/subagent/duplicate turns and sends the reply |
+| `src/kokoro_voice/menubar.py` | Menu bar app (`rumps` + SF Symbols, badge, recorder UI, auto-mute submenu) |
+| `src/kokoro_voice/hotkeys.py` | Global macOS hotkey manager (Carbon `RegisterEventHotKey`) |
+| `src/kokoro_voice/hotkey_recorder.py` | AppKit local key-monitor UI for live shortcut rebinding |
+| `src/kokoro_voice/selection.py` | Clipboard reader & Accessibility-guarded selection capture |
+| `src/kokoro_voice/context_mute.py` | Effective mute state + screen lock, CoreAudio mic, and Focus/DND watchers |
+| `src/kokoro_voice/pronunciations.py` | Shared YAML pronunciation dictionary & built-in normalization rules |
+| `tools/audiobooks/epub2audio.py` | CLI tool to convert an EPUB into per-chapter MP3 audiobooks |
+| `tools/audiobooks/pdf2audio.py` | CLI tool to convert a PDF into per-chapter MP3 audiobooks |
+| `tools/audiobooks/companion_pdf.py` | Companion Visuals PDF generator (figures, graphs, and tables) |
+| `tools/audiobooks/batch_convert.py` | Batch-convert a folder of EPUBs and PDFs to MP3 audiobooks |
 | `deploy/homeserver_audiobook.sh` | Offload EPUB/PDF conversion to `homeserver` over SSH |
 | `deploy/install.sh` | Installer / redeployer |
 | `deploy/kokoro` | The `kokoro` control command |
@@ -206,16 +206,16 @@ Convert any `.epub` into per-chapter `.mp3` files (with ID3 title/album/artist/t
 
 ```bash
 # Inspect detected chapters and estimated duration
-uv run epub2audio.py book.epub --list-chapters
+uv run tools/audiobooks/epub2audio.py book.epub --list-chapters
 
 # Convert all chapters to MP3 (saves to <book>_audiobook/ next to the EPUB)
-uv run epub2audio.py book.epub
+uv run tools/audiobooks/epub2audio.py book.epub
 
 # Choose voice, speed, specific chapters, and output folder
-uv run epub2audio.py book.epub -v bm_george -s 1.1 -c 1-5 -o ./audiobook
+uv run tools/audiobooks/epub2audio.py book.epub -v bm_george -s 1.1 -c 1-5 -o ./audiobook
 
 # List available voices
-uv run epub2audio.py --list-voices
+uv run tools/audiobooks/epub2audio.py --list-voices
 ```
 
 Existing chapter MP3s are skipped automatically so interrupted runs can resume; pass `--overwrite` to re-generate.
@@ -234,17 +234,17 @@ Convert any text-based `.pdf` into per-chapter `.mp3` files (split by PDF bookma
 
 ```bash
 # Inspect detected chapters, page ranges, and estimated duration
-uv run pdf2audio.py book.pdf --list-chapters
+uv run tools/audiobooks/pdf2audio.py book.pdf --list-chapters
 
 # Convert all chapters to MP3 (saves to <book>_audiobook/ next to the PDF)
-uv run pdf2audio.py book.pdf
+uv run tools/audiobooks/pdf2audio.py book.pdf
 
 # Convert specific chapters or specific page ranges
-uv run pdf2audio.py book.pdf -v bm_george -s 1.1 -c 1-5 -o ./audiobook
-uv run pdf2audio.py book.pdf --pages 38-71
+uv run tools/audiobooks/pdf2audio.py book.pdf -v bm_george -s 1.1 -c 1-5 -o ./audiobook
+uv run tools/audiobooks/pdf2audio.py book.pdf --pages 38-71
 
 # Split into fixed page chunks or crop running headers/footers (in points)
-uv run pdf2audio.py book.pdf --pages-per-chapter 20 --margin-top 50 --margin-bottom 50
+uv run tools/audiobooks/pdf2audio.py book.pdf --pages-per-chapter 20 --margin-top 50 --margin-bottom 50
 ```
 
 ## Offload Conversions to Homeserver

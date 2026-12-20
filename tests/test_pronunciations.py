@@ -3,12 +3,11 @@ import os
 import time
 from pathlib import Path
 
-import pytest
-
 import epub2audio
 import pdf2audio
-import pronunciations
-import server
+import pytest
+
+from kokoro_voice import pronunciations, server
 
 
 @pytest.fixture(autouse=True)

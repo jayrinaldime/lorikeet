@@ -3,8 +3,11 @@ import types
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
+SRC = ROOT / "src"
+AUDIOBOOKS = ROOT / "tools" / "audiobooks"
+for _p in (SRC, AUDIOBOOKS):
+    if str(_p) not in sys.path:
+        sys.path.insert(0, str(_p))
 
 # Stub heavy ML imports before server.py is imported so unit tests stay fast
 # and never load the Kokoro-82M model or trigger PyTorch/spaCy startup.

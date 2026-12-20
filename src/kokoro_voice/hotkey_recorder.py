@@ -35,7 +35,7 @@ from AppKit import (
 from Foundation import NSObject
 from PyObjCTools import AppHelper
 
-from hotkeys import (
+from .hotkeys import (
     combo_from_nsevent_flags,
     format_hotkey,
     nsflags_to_carbon_modifiers,

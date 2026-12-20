@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-import server
+from kokoro_voice import server
 
 
 @pytest.fixture
