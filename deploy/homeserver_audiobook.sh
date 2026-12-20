@@ -31,7 +31,9 @@ case "$cmd" in
         ssh "$HOST" "mkdir -p $REMOTE_DIR/inbox/epub $REMOTE_DIR/inbox/pdf $REMOTE_DIR/output $REMOTE_DIR/logs"
         rsync -avz \
             "$REPO_DIR/src/kokoro_voice/models/pronunciations" \
+            "$REPO_DIR/src/kokoro_voice/models/settings.py" \
             "$REPO_DIR/tools/audiobooks/companion_pdf.py" \
+            "$REPO_DIR/tools/audiobooks/audiobook_base" \
             "$REPO_DIR/tools/audiobooks/epub2audio.py" \
             "$REPO_DIR/tools/audiobooks/pdf2audio.py" \
             "$REPO_DIR/tools/audiobooks/batch_convert.py" \

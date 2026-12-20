@@ -16,5 +16,5 @@ wheels/
 .DS_Store
 
 # Generated audiobooks & source books (large local media)
-audiobooks/
+/audiobooks/
 to_convert/
