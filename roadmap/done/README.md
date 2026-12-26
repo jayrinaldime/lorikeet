@@ -24,3 +24,4 @@ When all planned features are finished, `roadmap/` should contain no remaining f
 - [CJK (Chinese & Japanese) Text Handling & Voices](cjk-language-support.md) — Epic 18 (completed 2026-12-20)
 - [Chrome Extension: Progressive Auto-Scroll](chrome-extension-auto-scroll.md) — Epic 19 (completed 2026-12-20)
 - [Expanded Playback Speed Range (0.25× – 3×)](expanded-speed-range.md) — Epic 20 (completed 2026-12-20)
+- [Per-Project & Per-Browser Voices](per-project-voices.md) — Epic 21 (completed 2026-12-26)

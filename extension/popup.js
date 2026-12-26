@@ -5,12 +5,15 @@ const messageEl = document.getElementById("message");
 const tokenInput = document.getElementById("token-input");
 const portInput = document.getElementById("port-input");
 const autoScrollInput = document.getElementById("auto-scroll-input");
+const voiceSelect = document.getElementById("voice-select");
+const btnPreviewVoice = document.getElementById("btn-preview-voice");
 const btnSelection = document.getElementById("btn-selection");
 const btnPage = document.getElementById("btn-page");
 const btnStop = document.getElementById("btn-stop");
 const btnSave = document.getElementById("btn-save");
 
 let statusTimer = null;
+let savedVoice = "";
 
 function setBadge(label, kind) {
   badgeEl.textContent = label;
@@ -65,6 +68,41 @@ async function refreshSessionStatus() {
 function startStatusPolling() {
   if (statusTimer) return;
   statusTimer = setInterval(refreshSessionStatus, 600);
+}
+
+async function loadVoices() {
+  const res = await chrome.runtime.sendMessage({ type: "getVoices" });
+  if (!res?.ok || !res.data?.voices) {
+    return;
+  }
+  const groups = res.data.voices;
+  const defaultVoice = res.data.default_voice || "";
+  voiceSelect.textContent = "";
+
+  const defaultOpt = document.createElement("option");
+  defaultOpt.value = "";
+  defaultOpt.textContent = defaultVoice
+    ? `Default (${defaultVoice})`
+    : "Default (Lorikeet setting)";
+  voiceSelect.appendChild(defaultOpt);
+
+  let foundSaved = savedVoice === "";
+  for (const [groupLabel, names] of Object.entries(groups)) {
+    if (!Array.isArray(names) || names.length === 0) continue;
+    const optgroup = document.createElement("optgroup");
+    optgroup.label = groupLabel;
+    for (const name of names) {
+      const opt = document.createElement("option");
+      opt.value = name;
+      opt.textContent = name;
+      if (name === savedVoice) {
+        foundSaved = true;
+      }
+      optgroup.appendChild(opt);
+    }
+    voiceSelect.appendChild(optgroup);
+  }
+  voiceSelect.value = foundSaved ? savedVoice : "";
 }
 
 async function checkHealth() {
@@ -140,6 +178,31 @@ autoScrollInput.addEventListener("change", async () => {
   await chrome.storage.local.set({ autoScroll: Boolean(autoScrollInput.checked) });
 });
 
+voiceSelect.addEventListener("change", async () => {
+  savedVoice = voiceSelect.value;
+  await chrome.storage.local.set({ voice: savedVoice });
+  setMessage(
+    savedVoice
+      ? `Browser voice set to ${savedVoice}.`
+      : "Using Lorikeet default voice."
+  );
+});
+
+btnPreviewVoice.addEventListener("click", async () => {
+  btnPreviewVoice.disabled = true;
+  try {
+    const res = await chrome.runtime.sendMessage({
+      type: "previewVoice",
+      voice: voiceSelect.value,
+    });
+    if (!res?.ok) {
+      setMessage(res?.error || "Preview failed.", true);
+    }
+  } finally {
+    btnPreviewVoice.disabled = false;
+  }
+});
+
 btnSave.addEventListener("click", async () => {
   const token = tokenInput.value.trim();
   const rawPort = Number(portInput.value);
@@ -151,10 +214,16 @@ btnSave.addEventListener("click", async () => {
   await chrome.storage.local.set({ token, port });
   setMessage("Saved settings.");
   await checkHealth();
+  await loadVoices();
 });
 
 (async () => {
-  const data = await chrome.storage.local.get(["token", "port", "autoScroll"]);
+  const data = await chrome.storage.local.get([
+    "token",
+    "port",
+    "autoScroll",
+    "voice",
+  ]);
   if (typeof data.token === "string") {
     tokenInput.value = data.token;
   }
@@ -164,7 +233,9 @@ btnSave.addEventListener("click", async () => {
       ? String(rawPort)
       : String(DEFAULT_PORT);
   autoScrollInput.checked = Boolean(data.autoScroll);
+  savedVoice = typeof data.voice === "string" ? data.voice.trim() : "";
   await checkHealth();
+  await loadVoices();
   await refreshSessionStatus();
   if (!btnStop.hidden) {
     startStatusPolling();

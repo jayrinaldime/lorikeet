@@ -14,14 +14,19 @@ const SCROLL_DEBOUNCE_MS = 250;
 const sessions = new Map();
 
 async function getConfig() {
-  const data = await chrome.storage.local.get(["token", "port"]);
+  const data = await chrome.storage.local.get(["token", "port", "voice"]);
   const rawPort = Number(data.port);
   const port =
     Number.isInteger(rawPort) && rawPort >= 1 && rawPort <= 65535
       ? rawPort
       : DEFAULT_PORT;
   const token = typeof data.token === "string" ? data.token.trim() : "";
-  return { token, port };
+  const voice = typeof data.voice === "string" ? data.voice.trim() : "";
+  return { token, port, voice };
+}
+
+function buildSpeakBody(base, voice) {
+  return voice ? { ...base, voice } : base;
 }
 
 async function lorikeetRequest(path, { method = "GET", body = null } = {}) {
@@ -205,9 +210,13 @@ async function runAutoScrollSession(tabId) {
       const text = item.text.trim();
       if (!text) continue;
 
+      const { voice } = await getConfig();
       const resp = await lorikeetRequest("/speak", {
         method: "POST",
-        body: { text, source: "extension", item_id: item.id },
+        body: buildSpeakBody(
+          { text, source: "extension", item_id: item.id },
+          voice
+        ),
       });
       if (!resp.ok) {
         session.cancelled = true;
@@ -354,9 +363,10 @@ async function speakFromTab(tabId, mode, fallbackText = "") {
     };
   }
   // Omit `force` so Lorikeet respects the global mute switch.
+  const { voice } = await getConfig();
   return lorikeetRequest("/speak", {
     method: "POST",
-    body: { text, source: "extension" },
+    body: buildSpeakBody({ text, source: "extension" }, voice),
   });
 }
 
@@ -401,6 +411,24 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   (async () => {
     if (message?.type === "checkHealth") {
       sendResponse(await lorikeetRequest("/health"));
+      return;
+    }
+    if (message?.type === "getVoices") {
+      sendResponse(await lorikeetRequest("/voices"));
+      return;
+    }
+    if (message?.type === "previewVoice") {
+      const voice =
+        typeof message.voice === "string" ? message.voice.trim() : "";
+      sendResponse(
+        await lorikeetRequest("/speak", {
+          method: "POST",
+          body: buildSpeakBody(
+            { text: "This is how I sound.", source: "extension", force: true },
+            voice
+          ),
+        })
+      );
       return;
     }
     if (message?.type === "getSessionStatus") {

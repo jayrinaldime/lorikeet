@@ -21,3 +21,6 @@ Unimplemented features ordered by **priority**, **daily impact**, **effort**, an
 
 19. [x] **[Chrome Extension: Progressive Auto-Scroll](done/chrome-extension-auto-scroll.md)** (`Medium`, medium)
     - Opt-in scroll-as-you-read streaming mode with live sentence-level highlighting (`CSS.highlights`), item deduplication, `GET /health` queue backpressure, and stop/max-item safety rails.
+
+21. [x] **[Per-Project & Per-Browser Voices](done/per-project-voices.md)** (`Medium`, medium)
+    - Automatically assign distinct high-contrast English voices per Antigravity workspace with manual overrides in Settings → Projects & CLI, plus a per-browser voice selector in the Chrome/Brave/Edge extension popup (`GET /voices`).

@@ -29,8 +29,26 @@ def is_subagent_turn(payload: dict) -> bool:
     return "/subagents/" in transcript or "\\subagents\\" in transcript
 
 
-def reply_hash(text: str) -> str:
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+def reply_hash(text: str, scope: str | None = None) -> str:
+    payload = f"{scope}\0{text}" if scope else text
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+def extract_project(payload: dict) -> str | None:
+    """Return a normalized project root path from the Antigravity hook payload."""
+    from ..models.settings import normalize_project_path
+
+    workspaces = payload.get("workspacePaths")
+    if isinstance(workspaces, list):
+        for entry in workspaces:
+            if isinstance(entry, str) and entry.strip():
+                norm = normalize_project_path(entry)
+                if norm:
+                    return norm
+    cwd = payload.get("cwd")
+    if isinstance(cwd, str) and cwd.strip():
+        return normalize_project_path(cwd)
+    return None
 
 
 def load_last_reply_hash() -> str | None:
@@ -102,13 +120,16 @@ def main():
     text = last_reply(payload.get("transcriptPath", ""))
     if not text.strip():
         return
-    digest = reply_hash(text)
+    project = extract_project(payload)
+    scope = payload.get("conversationId") or project
+    digest = reply_hash(text, scope=scope)
     if digest == load_last_reply_hash():
         return
     from .lorikeet_client import call  # imported here so failures stay silent
 
+    extra = {"project": project} if project else {}
     call(
-        "reply", text=text, source="reply", timeout=2
+        "reply", text=text, source="reply", timeout=2, **extra
     )  # returns immediately; service speaks async
     save_last_reply_hash(digest)
 

@@ -38,3 +38,4 @@ Structured implementation breakdown for items in [`roadmap/PRIORITY.md`](../road
 | 15 | [Chrome Extension (Read Web Pages Aloud)](done/15-chrome-extension/EPIC.md) | Medium | Large | 04, 10 | Done |
 | 16 | [macOS Drag-and-Drop `.app` / `.dmg` Packaging](done/16-macos-packaging/EPIC.md) | Low | Large | Core features settled | Done |
 | 19 | [Chrome Extension — Progressive Auto-Scroll](done/19-chrome-extension-auto-scroll/EPIC.md) | Medium | Medium | 15 | Done |
+| 21 | [Per-Project & Per-Browser Voices](done/21-per-project-voices/EPIC.md) | Medium | Medium | 12, 15 | Done |

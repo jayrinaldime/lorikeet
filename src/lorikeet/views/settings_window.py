@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import logging
+import os
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 import objc
@@ -23,6 +25,8 @@ from AppKit import (
     NSMakeRect,
     NSMenu,
     NSMenuItem,
+    NSModalResponseOK,
+    NSOpenPanel,
     NSPopUpButton,
     NSScrollView,
     NSSegmentedControl,
@@ -48,9 +52,9 @@ log = logging.getLogger(__name__)
 
 _active_window: SettingsWindow | None = None
 
-_WIN_WIDTH = 510
+_WIN_WIDTH = 540
 _WIN_HEIGHT = 468
-_TAB_W = 460
+_TAB_W = 490
 _TAB_H = 388
 
 
@@ -164,6 +168,50 @@ def format_pronunciation_entry(word: str, say: str | None) -> str:
     return f"{word} → {say}" if say is not None else word
 
 
+def format_project_path(path: str, max_len: int = 40) -> str:
+    """Shorten a project path with ``~`` and middle-ellipsis for compact UI rows."""
+    home = str(Path.home())
+    display = path
+    if path == home:
+        display = "~"
+    elif path.startswith(home + os.sep):
+        display = "~" + path[len(home) :]
+    if len(display) <= max_len:
+        return display
+    keep = max(4, (max_len - 1) // 2)
+    return f"{display[:keep]}…{display[-(max_len - keep - 1) :]}"
+
+
+def collect_project_rows(
+    voice_projects: dict[str, str] | None,
+    auto_project_voices: dict[str, str] | None,
+    project_voice_auto: bool,
+    default_voice: str,
+) -> list[dict[str, Any]]:
+    """Merge pinned and auto-assigned project voice maps into sorted UI rows."""
+    manual = voice_projects if isinstance(voice_projects, dict) else {}
+    auto = auto_project_voices if isinstance(auto_project_voices, dict) else {}
+    all_paths = set(manual.keys()) | set(auto.keys())
+    rows: list[dict[str, Any]] = []
+    for path in all_paths:
+        pinned = manual.get(path)
+        auto_v = auto.get(path)
+        effective = pinned or (auto_v if project_voice_auto else None) or default_voice
+        name = os.path.basename(path.rstrip(os.sep)) or path
+        rows.append(
+            {
+                "path": path,
+                "name": name,
+                "pinned_voice": pinned,
+                "auto_voice": auto_v,
+                "effective_voice": effective,
+                "is_pinned": bool(pinned),
+            }
+        )
+    rows.sort(key=lambda r: (r["name"].lower(), r["path"]))
+    return rows
+
+
 class _FlippedView(NSView):
     """Top-aligned NSView for scroll view document contents."""
 
@@ -210,6 +258,11 @@ class SettingsWindow:
         on_reveal_extension: Callable[[], None] | None = None,
         on_install_plugin: Callable[[], None] | None = None,
         on_set_login_item: Callable[[bool], None] | None = None,
+        on_set_project_voice_auto: Callable[[bool], None] | None = None,
+        on_set_project_voice: Callable[[str, str | None], None] | None = None,
+        on_remove_project: Callable[[str], None] | None = None,
+        on_reset_auto_project_voices: Callable[[], None] | None = None,
+        on_preview_voice_name: Callable[[str], None] | None = None,
         on_close: Callable[[], None] | None = None,
     ):
         self._modes = modes
@@ -248,14 +301,21 @@ class SettingsWindow:
         self._on_reveal_extension = on_reveal_extension
         self._on_install_plugin = on_install_plugin
         self._on_set_login_item = on_set_login_item
+        self._on_set_project_voice_auto = on_set_project_voice_auto
+        self._on_set_project_voice = on_set_project_voice
+        self._on_remove_project = on_remove_project
+        self._on_reset_auto_project_voices = on_reset_auto_project_voices
+        self._on_preview_voice_name = on_preview_voice_name
         self._on_close = on_close
 
         self._targets: list[Any] = []
         self._pron_targets: list[Any] = []
+        self._proj_targets: list[Any] = []
         self._closed = False
         self._prev_policy = NSApp.activationPolicy()
         self._voice_sig: tuple[tuple[str, tuple[str, ...]], ...] | None = None
         self._pron_sig: tuple[tuple[str, str | None, bool], ...] | None = None
+        self._proj_sig: tuple | None = None
 
         style = (
             NSWindowStyleMaskTitled
@@ -276,6 +336,9 @@ class SettingsWindow:
         )
         tab_view.addTabViewItem_(
             self._make_tab("general", "General", self._build_general())
+        )
+        tab_view.addTabViewItem_(
+            self._make_tab("projects", "Projects", self._build_projects())
         )
         tab_view.addTabViewItem_(
             self._make_tab("hotkeys", "Hotkeys", self._build_hotkeys())
@@ -751,6 +814,179 @@ class SettingsWindow:
         )
         return view
 
+    def _build_projects(self) -> NSView:
+        view = NSView.alloc().initWithFrame_(NSMakeRect(0, 0, _TAB_W, _TAB_H))
+
+        auto_cb = NSButton.alloc().initWithFrame_(NSMakeRect(20, 350, 440, 22))
+        auto_cb.setButtonType_(NSButtonTypeSwitch)
+        auto_cb.setTitle_("Auto-assign distinct voices per project")
+        auto_cb.setFont_(NSFont.boldSystemFontOfSize_(13.0))
+        self._keep_value_target(auto_cb, self._handle_project_auto_toggled)
+        self._project_auto_cb = auto_cb
+        view.addSubview_(auto_cb)
+
+        view.addSubview_(
+            _label(
+                "Each Antigravity workspace automatically gets its own voice. Override any project below.",
+                (20, 326, 446, 20),
+                size=11.0,
+                color=NSColor.secondaryLabelColor(),
+            )
+        )
+
+        scroll_h = 256
+        scroll = NSScrollView.alloc().initWithFrame_(NSMakeRect(20, 58, 446, scroll_h))
+        scroll.setHasVerticalScroller_(True)
+        scroll.setBorderType_(1)  # NSLineBorder
+        doc = _FlippedView.alloc().initWithFrame_(NSMakeRect(0, 0, 430, scroll_h))
+        scroll.setDocumentView_(doc)
+        self._proj_doc = doc
+        self._proj_scroll_h = scroll_h
+        view.addSubview_(scroll)
+
+        add_btn = NSButton.alloc().initWithFrame_(NSMakeRect(20, 18, 128, 26))
+        add_btn.setTitle_("Add Project…")
+        add_btn.setBezelStyle_(NSBezelStyleRounded)
+        self._keep_button_target(add_btn, self._handle_add_project)
+        view.addSubview_(add_btn)
+
+        reset_btn = NSButton.alloc().initWithFrame_(NSMakeRect(316, 18, 150, 26))
+        reset_btn.setTitle_("Reset Auto Voices")
+        reset_btn.setBezelStyle_(NSBezelStyleRounded)
+        self._keep_button_target(reset_btn, self._handle_reset_auto_projects)
+        view.addSubview_(reset_btn)
+
+        return view
+
+    def _populate_projects(
+        self,
+        rows: list[dict[str, Any]],
+        voices: dict[str, list[str]],
+        project_voice_auto: bool,
+        default_voice: str,
+    ) -> None:
+        voice_entries = flatten_voice_groups(voices)
+        sig = (
+            bool(project_voice_auto),
+            str(default_voice),
+            tuple(
+                (r["path"], r["pinned_voice"], r["auto_voice"], r["effective_voice"])
+                for r in rows
+            ),
+            tuple((v, t) for v, t in voice_entries),
+        )
+        if sig == self._proj_sig:
+            return
+        self._proj_sig = sig
+
+        for sub in list(self._proj_doc.subviews()):
+            sub.removeFromSuperview()
+        self._proj_targets.clear()
+
+        min_h = getattr(self, "_proj_scroll_h", 256)
+        if not rows:
+            self._proj_doc.setFrameSize_((430, min_h))
+            self._proj_doc.addSubview_(
+                _label(
+                    "No projects yet. Projects appear automatically when Antigravity speaks, or click Add Project…",
+                    (14, max(20, (min_h - 36) // 2), 402, 36),
+                    size=12.0,
+                    color=NSColor.secondaryLabelColor(),
+                    wraps=True,
+                )
+            )
+            return
+
+        row_h = 46
+        total_h = max(min_h, len(rows) * row_h + 8)
+        self._proj_doc.setFrameSize_((430, total_h))
+
+        y = 4
+        for row in rows:
+            path = row["path"]
+            effective = row["effective_voice"]
+            self._proj_doc.addSubview_(
+                _label(row["name"], (8, y + 4, 180, 18), size=12.5, bold=True)
+            )
+            self._proj_doc.addSubview_(
+                _label(
+                    format_project_path(path, max_len=30),
+                    (8, y + 22, 180, 16),
+                    size=10.5,
+                    color=NSColor.secondaryLabelColor(),
+                )
+            )
+
+            popup = NSPopUpButton.alloc().initWithFrame_pullsDown_(
+                NSMakeRect(192, y + 10, 148, 24), False
+            )
+            popup.setAutoenablesItems_(False)
+            popup.setFont_(NSFont.systemFontOfSize_(11.5))
+            menu = popup.menu()
+
+            auto_label = (
+                f"Auto ({row['auto_voice']})"
+                if project_voice_auto and row["auto_voice"]
+                else f"Default ({default_voice})"
+            )
+            auto_item = NSMenuItem.alloc().initWithTitle_action_keyEquivalent_(
+                auto_label, None, ""
+            )
+            auto_item.setRepresentedObject_("")
+            menu.addItem_(auto_item)
+            menu.addItem_(NSMenuItem.separatorItem())
+
+            for voice_id, title in voice_entries:
+                item = NSMenuItem.alloc().initWithTitle_action_keyEquivalent_(
+                    title, None, ""
+                )
+                if voice_id is None:
+                    item.setEnabled_(False)
+                else:
+                    item.setRepresentedObject_(voice_id)
+                menu.addItem_(item)
+
+            target_obj = row["pinned_voice"] or ""
+            for idx in range(popup.numberOfItems()):
+                it = popup.itemAtIndex_(idx)
+                if it.representedObject() == target_obj:
+                    popup.selectItemAtIndex_(idx)
+                    break
+
+            t_pop = _ValueTarget.alloc().initWithCallback_(
+                lambda sender, p=path: self._handle_project_voice_changed(p, sender)
+            )
+            self._proj_targets.append(t_pop)
+            popup.setTarget_(t_pop)
+            popup.setAction_("invoke:")
+            self._proj_doc.addSubview_(popup)
+
+            play_btn = NSButton.alloc().initWithFrame_(NSMakeRect(344, y + 10, 44, 24))
+            play_btn.setTitle_("▶")
+            play_btn.setBezelStyle_(NSBezelStyleRounded)
+            play_btn.setFont_(NSFont.systemFontOfSize_(11.0))
+            t_play = _ButtonTarget.alloc().initWithCallback_(
+                lambda v=effective: self._handle_preview_project_voice(v)
+            )
+            self._proj_targets.append(t_play)
+            play_btn.setTarget_(t_play)
+            play_btn.setAction_("invoke:")
+            self._proj_doc.addSubview_(play_btn)
+
+            rm_btn = NSButton.alloc().initWithFrame_(NSMakeRect(392, y + 10, 32, 24))
+            rm_btn.setTitle_("×")
+            rm_btn.setBezelStyle_(NSBezelStyleRounded)
+            rm_btn.setFont_(NSFont.systemFontOfSize_(12.0))
+            t_rm = _ButtonTarget.alloc().initWithCallback_(
+                lambda p=path: self._handle_remove_project(p)
+            )
+            self._proj_targets.append(t_rm)
+            rm_btn.setTarget_(t_rm)
+            rm_btn.setAction_("invoke:")
+            self._proj_doc.addSubview_(rm_btn)
+
+            y += row_h
+
     def _populate_pronunciations(
         self, entries: list[tuple[str, str | None, bool]]
     ) -> None:
@@ -909,6 +1145,21 @@ class SettingsWindow:
         pron_entries = state.get("pronunciations") or []
         self._populate_pronunciations(pron_entries)
 
+        project_auto = bool(state.get("project_voice_auto", True))
+        self._project_auto_cb.setState_(1 if project_auto else 0)
+        proj_rows = collect_project_rows(
+            state.get("voice_projects"),
+            state.get("auto_project_voices"),
+            project_auto,
+            state.get("voice", ""),
+        )
+        self._populate_projects(
+            proj_rows,
+            voices,
+            project_auto,
+            state.get("voice", ""),
+        )
+
         if hasattr(self, "_token_field"):
             token = state.get("api_token") or ""
             self._token_field.setStringValue_(token)
@@ -987,6 +1238,45 @@ class SettingsWindow:
             return
         if self._on_preview_text is not None:
             self._on_preview_text(text)
+
+    def _handle_project_auto_toggled(self, sender) -> None:
+        if self._on_set_project_voice_auto is not None:
+            self._on_set_project_voice_auto(bool(sender.state()))
+
+    def _handle_project_voice_changed(self, path: str, sender) -> None:
+        item = sender.selectedItem()
+        if item is None or self._on_set_project_voice is None:
+            return
+        voice_id = item.representedObject()
+        self._on_set_project_voice(path, str(voice_id) if voice_id else None)
+
+    def _handle_preview_project_voice(self, voice: str) -> None:
+        if voice and self._on_preview_voice_name is not None:
+            self._on_preview_voice_name(voice)
+
+    def _handle_remove_project(self, path: str) -> None:
+        if self._on_remove_project is not None:
+            self._on_remove_project(path)
+
+    def _handle_reset_auto_projects(self) -> None:
+        if self._on_reset_auto_project_voices is not None:
+            self._on_reset_auto_project_voices()
+
+    def _handle_add_project(self) -> None:
+        if self._on_set_project_voice is None:
+            return
+        panel = NSOpenPanel.openPanel()
+        panel.setCanChooseFiles_(False)
+        panel.setCanChooseDirectories_(True)
+        panel.setAllowsMultipleSelection_(False)
+        panel.setPrompt_("Add Project")
+        if panel.runModal() == NSModalResponseOK:
+            url = panel.URL()
+            if url is not None:
+                path = str(url.path())
+                state = self._get_state()
+                voice = state.get("voice") or "af_heart"
+                self._on_set_project_voice(path, voice)
 
     def show(self) -> None:
         if self._prev_policy != NSApplicationActivationPolicyRegular:

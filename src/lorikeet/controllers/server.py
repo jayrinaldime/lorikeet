@@ -33,6 +33,8 @@ from ..models.settings import (
     SETTINGS_PATH,
     VOICES,
     ZH_VOICES,
+    assign_project_voice,
+    normalize_project_path,
     resolve_lang_voice,
     resolve_voice,
 )
@@ -396,7 +398,13 @@ def player_loop():
         os.unlink(path)
 
 
-def _record_history(text: str, chunks: list[str], voice: str, speed: float):
+def _record_history(
+    text: str,
+    chunks: list[str],
+    voice: str,
+    speed: float,
+    project: str | None = None,
+):
     global _history_next_id
     with history_lock:
         _history_next_id += 1
@@ -407,6 +415,7 @@ def _record_history(text: str, chunks: list[str], voice: str, speed: float):
                 "chunks": list(chunks),
                 "voice": voice,
                 "speed": speed,
+                "project": project,
                 "timestamp": time.time(),
             }
         )
@@ -432,6 +441,7 @@ def enqueue(
     speed: float,
     record_history: bool = True,
     item_id: str | None = None,
+    project: str | None = None,
 ):
     display_base = clean_text(text, apply_rules=False)
     if load_settings().get("cjk_mode", DEFAULTS["cjk_mode"]) == "skip":
@@ -443,7 +453,7 @@ def enqueue(
         for i, dc in enumerate(display_chunks)
     ]
     if record_history and speak_chunks:
-        _record_history(text, speak_chunks, voice, speed)
+        _record_history(text, speak_chunks, voice, speed, project=project)
     return _enqueue_chunks(speak_chunks, voice, speed, metas=metas)
 
 
@@ -487,22 +497,47 @@ def _text(args) -> str:
     return text
 
 
+def _resolve_request_voice(
+    args: dict, s: dict, source: str | None = None
+) -> tuple[str, str | None]:
+    raw_project = args.get("project") if isinstance(args.get("project"), str) else None
+    project = normalize_project_path(raw_project)
+    if (
+        project
+        and args.get("voice") not in ALL_VOICES
+        and s.get("project_voice_auto", DEFAULTS["project_voice_auto"])
+    ):
+        manual = s.get("voice_projects")
+        pinned = manual.get(project) if isinstance(manual, dict) else None
+        auto_map = s.get("auto_project_voices")
+        existing_auto = auto_map.get(project) if isinstance(auto_map, dict) else None
+        if pinned not in ALL_VOICES and existing_auto not in ALL_VOICES:
+            assign_project_voice(project, s)
+            save_settings(s)
+    voice = resolve_voice(args, s, source=source, project=project)
+    return voice, project
+
+
 def cmd_speak(args):
     """Queue text to be spoken in order, never interrupting. Optional voice, speed,
-    source, item_id, force (speak even if muted)."""
+    source, project, item_id, force (speak even if muted)."""
     text = _text(args)
     s = load_settings()
     if is_effectively_muted(s) and not args.get("force"):
         return {"status": "muted"}
     source = args.get("source") if isinstance(args.get("source"), str) else None
     item_id = args.get("item_id") if isinstance(args.get("item_id"), str) else None
-    voice = resolve_voice(args, s, source=source)
+    voice, project = _resolve_request_voice(args, s, source=source)
     speed = _speed(args.get("speed"), s["speed"])
+    kwargs = {"project": project} if project is not None else {}
     if item_id is not None:
-        n = enqueue(text, voice, speed, item_id=item_id)
+        n = enqueue(text, voice, speed, item_id=item_id, **kwargs)
     else:
-        n = enqueue(text, voice, speed)
-    return {"status": "queued", "chunks": n, "voice": voice, "speed": speed}
+        n = enqueue(text, voice, speed, **kwargs)
+    resp = {"status": "queued", "chunks": n, "voice": voice, "speed": speed}
+    if project is not None:
+        resp["project"] = project
+    return resp
 
 
 def cmd_reply(args):
@@ -516,9 +551,13 @@ def cmd_reply(args):
     if not text.strip():
         return {"status": "empty"}
     source = args.get("source") if isinstance(args.get("source"), str) else "reply"
-    voice = resolve_voice(args, s, source=source)
-    n = enqueue(text, voice, s["speed"])
-    return {"status": "queued", "mode": s["mode"], "chunks": n, "voice": voice}
+    voice, project = _resolve_request_voice(args, s, source=source)
+    kwargs = {"project": project} if project is not None else {}
+    n = enqueue(text, voice, s["speed"], **kwargs)
+    resp = {"status": "queued", "mode": s["mode"], "chunks": n, "voice": voice}
+    if project is not None:
+        resp["project"] = project
+    return resp
 
 
 def cmd_stop(args):
@@ -558,6 +597,7 @@ def cmd_history(args):
                 "chunks": len(entry["chunks"]),
                 "voice": entry["voice"],
                 "speed": entry["speed"],
+                "project": entry.get("project"),
                 "timestamp": entry["timestamp"],
             }
             for i, entry in enumerate(history)
@@ -688,6 +728,40 @@ def cmd_settings_set(args):
             elif v in ALL_VOICES:
                 sources[src] = v
         s["voice_sources"] = sources
+    if isinstance(args.get("project_voice_auto"), bool):
+        s["project_voice_auto"] = args["project_voice_auto"]
+    if isinstance(args.get("voice_projects"), dict):
+        projects = (
+            dict(s.get("voice_projects"))
+            if isinstance(s.get("voice_projects"), dict)
+            else {}
+        )
+        for raw_proj, v in args["voice_projects"].items():
+            proj = normalize_project_path(raw_proj)
+            if not proj:
+                continue
+            if v in (None, ""):
+                projects.pop(proj, None)
+            elif v in ALL_VOICES:
+                projects[proj] = v
+        s["voice_projects"] = projects
+    if args.get("clear_auto_project_voices") is True:
+        s["auto_project_voices"] = {}
+    elif isinstance(args.get("auto_project_voices"), dict):
+        auto_projects = (
+            dict(s.get("auto_project_voices"))
+            if isinstance(s.get("auto_project_voices"), dict)
+            else {}
+        )
+        for raw_proj, v in args["auto_project_voices"].items():
+            proj = normalize_project_path(raw_proj)
+            if not proj:
+                continue
+            if v in (None, ""):
+                auto_projects.pop(proj, None)
+            elif v in ALL_VOICES:
+                auto_projects[proj] = v
+        s["auto_project_voices"] = auto_projects
     save_settings(s)
     if args.get("muted") is True:
         clear_all()
@@ -848,6 +922,17 @@ def make_http_handler(token: str) -> type[BaseHTTPRequestHandler]:
             route = urlsplit(self.path).path
             if route == "/health":
                 self._send_json(200, {"ok": True, **cmd_health({})})
+                return
+            if route == "/voices":
+                s = load_settings()
+                self._send_json(
+                    200,
+                    {
+                        "ok": True,
+                        "voices": VOICES,
+                        "default_voice": s.get("voice", DEFAULTS["voice"]),
+                    },
+                )
                 return
             self._send_json(404, {"ok": False, "error": "not found"})
 

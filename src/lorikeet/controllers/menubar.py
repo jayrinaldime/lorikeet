@@ -281,6 +281,9 @@ class LorikeetBar(rumps.App):
             "cjk_install_status": self._cjk_install_status,
             "voice": self.settings.get("voice", ""),
             "voices": self.settings.get("voices", {}),
+            "project_voice_auto": self.settings.get("project_voice_auto", True),
+            "voice_projects": dict(self.settings.get("voice_projects") or {}),
+            "auto_project_voices": dict(self.settings.get("auto_project_voices") or {}),
             "speed": self.settings.get("speed", 1.0),
             "selection_interrupt": self.selection_interrupt,
             "hotkeys": dict(self._active_hotkeys),
@@ -329,6 +332,11 @@ class LorikeetBar(rumps.App):
             on_reveal_extension=lambda: self.reveal_chrome_extension(None),
             on_install_plugin=lambda: self.install_plugin(None),
             on_set_login_item=self.set_login_item if self.embedded else None,
+            on_set_project_voice_auto=self.set_project_voice_auto,
+            on_set_project_voice=self.set_project_voice,
+            on_remove_project=self.remove_project_voice,
+            on_reset_auto_project_voices=self.reset_auto_project_voices,
+            on_preview_voice_name=self.preview_voice_name,
         )
 
     def set_pronunciation_rule(self, rule: str, enabled: bool):
@@ -464,7 +472,7 @@ class LorikeetBar(rumps.App):
             item.setTitle_(f" {count}" if count > 0 else "")
 
     def _refresh_recent_menu(self, items):
-        sig = tuple((it["id"], it["preview"]) for it in items)
+        sig = tuple((it["id"], it["preview"], it.get("project")) for it in items)
         if sig == self._last_history_sig:
             return
         self._last_history_sig = sig
@@ -479,7 +487,9 @@ class LorikeetBar(rumps.App):
             return
         for it in items:
             idx = it["index"]
-            title = f"{idx + 1}. {it['preview']}"
+            proj = it.get("project")
+            prefix = f"[{os.path.basename(proj)}] " if proj else ""
+            title = f"{idx + 1}. {prefix}{it['preview']}"
             self.recent_menu.add(
                 rumps.MenuItem(title, callback=self._make_replay_callback(idx))
             )
@@ -615,9 +625,34 @@ class LorikeetBar(rumps.App):
     def preview_voice(self):
         self.post("speak", text="This is how I sound.", force=True)
 
+    def preview_voice_name(self, voice: str):
+        self.post("speak", text="This is how I sound.", voice=voice, force=True)
+
     def set_voice_name(self, voice: str):
         self.post("settings_set", voice=voice)
         self.preview_voice()
+        self.refresh(None)
+
+    def set_project_voice_auto(self, enabled: bool):
+        self.post("settings_set", project_voice_auto=bool(enabled))
+        self.refresh(None)
+
+    def set_project_voice(self, path: str, voice: str | None):
+        self.post("settings_set", voice_projects={path: voice})
+        if voice:
+            self.preview_voice_name(voice)
+        self.refresh(None)
+
+    def remove_project_voice(self, path: str):
+        self.post(
+            "settings_set",
+            voice_projects={path: None},
+            auto_project_voices={path: None},
+        )
+        self.refresh(None)
+
+    def reset_auto_project_voices(self):
+        self.post("settings_set", clear_auto_project_voices=True)
         self.refresh(None)
 
     def install_ja_dict(self):
