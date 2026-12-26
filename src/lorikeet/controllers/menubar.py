@@ -78,6 +78,8 @@ PRONUNCIATION_RULE_LABELS = {
     "version_numbers": "Version numbers (v1.2 → 1 pt 2)",
     "units_and_ranges": "Units & ranges (10–20ms)",
     "commit_hashes": 'Hashes & UUIDs → "hash"',
+    "filenames": "Filenames (hello.txt → dot t x t)",
+    "code_identifiers": "Identifiers (camelCase / snake_case)",
     "citations": "Strip citations & footnotes",
 }
 

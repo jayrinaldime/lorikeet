@@ -6,7 +6,9 @@ from collections.abc import Callable
 
 from . import (
     citations,
+    code_identifiers,
     commit_hashes,
+    filenames,
     references,
     roman_headings,
     units_and_ranges,
@@ -19,6 +21,8 @@ DEFAULT_RULES: dict[str, bool] = {
     "version_numbers": True,
     "units_and_ranges": True,
     "commit_hashes": True,
+    "filenames": True,
+    "code_identifiers": True,
     "citations": False,
 }
 
@@ -30,4 +34,6 @@ RULE_FUNCS: list[tuple[str, Callable[[str], str]]] = [
     ("roman_headings", roman_headings.apply),
     ("version_numbers", version_numbers.apply),
     ("units_and_ranges", units_and_ranges.apply),
+    ("filenames", filenames.apply),
+    ("code_identifiers", code_identifiers.apply),
 ]

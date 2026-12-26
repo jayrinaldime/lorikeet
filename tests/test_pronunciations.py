@@ -263,6 +263,114 @@ def test_rule_commit_hashes(src, expected):
     )
 
 
+@pytest.mark.parametrize(
+    ("src", "expected"),
+    [
+        ("Open hello.txt now.", "Open hello dot t x t now."),
+        ("See hello.txt.", "See hello dot t x t."),
+        (
+            "Check HELLO.TXT and IMG_001.JPG.",
+            "Check HELLO dot t x t and IMG 001 dot j p g.",
+        ),
+        (
+            "Fixed the line-length formatting in ProjectRepository.kt and running ktlintFormat.",
+            "Fixed the line-length formatting in Project Repository dot k t and running ktlint Format.",
+        ),
+        (
+            "Inspect HTTPServer.go and my_script.py.",
+            "Inspect HTTP Server dot go and my script dot p y.",
+        ),
+        ("Edit src/lorikeet/main.py.", "Edit src/lorikeet/main dot p y."),
+        (
+            "Read README.md and package.json.",
+            "Read README dot m d and package dot json.",
+        ),
+        ("Extract archive.tar.gz.", "Extract archive dot tar dot g z."),
+        (
+            "Load bundle.min.js and types.d.ts.",
+            "Load bundle dot min dot j s and types dot d dot t s.",
+        ),
+        ("Update .gitignore and .zshrc.", "Update dot gitignore and dot z s h r c."),
+        ("Check repo/.env for keys.", "Check repo/dot env for keys."),
+        (
+            "Export report.pdf and data.csv.",
+            "Export report dot p d f and data dot c s v.",
+        ),
+        # False-positive guards: domains, emails, decimals, abbreviations stay intact.
+        (
+            "Visit example.com or docs.python.org.",
+            "Visit example.com or docs.python.org.",
+        ),
+        ("Email user@example.md for help.", "Email user@example.md for help."),
+        ("Pi is 3.14 and e.g. works.", "Pi is 3.14 and e.g. works."),
+        ("Run obj.c or call self.h.", "Run obj.c or call self.h."),
+    ],
+)
+def test_rule_filenames(src, expected):
+    assert (
+        pronunciations.apply_pronunciations(
+            src, entries={}, rules={**pronunciations.DEFAULT_RULES}
+        )
+        == expected
+    )
+
+
+@pytest.mark.parametrize(
+    ("src", "expected"),
+    [
+        ("Run ktlintFormat now.", "Run ktlint Format now."),
+        (
+            "Call getUserById and parseHTMLString.",
+            "Call get User By Id and parse HTML String.",
+        ),
+        (
+            "Check my_variable_name and MAX_RETRY_COUNT.",
+            "Check my variable name and MAX RETRY COUNT.",
+        ),
+        ("Inspect __init__ and _private_helper.", "Inspect init and private helper."),
+        ("Use my_httpServer here.", "Use my http Server here."),
+        # Preserve well-known mixed-case brand names, products, and symbols.
+        (
+            "Sync iPhone and macOS via GitHub using TypeScript.",
+            "Sync iPhone and macOS via GitHub using TypeScript.",
+        ),
+        ("Earned a PhD studying mRNA at 50mL.", "Earned a PhD studying mRNA at 50mL."),
+    ],
+)
+def test_rule_code_identifiers(src, expected):
+    assert (
+        pronunciations.apply_pronunciations(
+            src, entries={}, rules={**pronunciations.DEFAULT_RULES}
+        )
+        == expected
+    )
+
+
+@pytest.mark.parametrize(
+    ("src", "expected"),
+    [
+        ("Run ktlintFormat now.", "Run ktlint Format now."),
+        ("Call getUserById and parseHTMLString.", "Call get User By Id and parse HTML String."),
+        ("Check my_variable_name and MAX_RETRY_COUNT.", "Check my variable name and MAX RETRY COUNT."),
+        ("Inspect __init__ and _private_helper.", "Inspect init and private helper."),
+        ("Use my_httpServer here.", "Use my http Server here."),
+        # Preserve well-known mixed-case brand names, products, and symbols.
+        (
+            "Sync iPhone and macOS via GitHub using TypeScript.",
+            "Sync iPhone and macOS via GitHub using TypeScript.",
+        ),
+        ("Earned a PhD studying mRNA at 50mL.", "Earned a PhD studying mRNA at 50mL."),
+    ],
+)
+def test_rule_code_identifiers(src, expected):
+    assert (
+        pronunciations.apply_pronunciations(
+            src, entries={}, rules={**pronunciations.DEFAULT_RULES}
+        )
+        == expected
+    )
+
+
 def test_rule_citations_off_by_default_and_strips_when_enabled():
     sample = "Use list [1, 2] here (Smith et al., 2024) and note¹²."
     default_out = pronunciations.apply_pronunciations(
@@ -291,11 +399,13 @@ rules:
   version_numbers: false
   units_and_ranges: false
   commit_hashes: false
+  filenames: false
+  code_identifiers: false
   citations: false
 """,
         encoding="utf-8",
     )
-    sample = "Chapter IV Fig. 3.2 v1.2.3 10–20ms 50MB a3f91c2e7b4d [1, 2]"
+    sample = "Chapter IV Fig. 3.2 v1.2.3 10–20ms 50MB a3f91c2e7b4d hello.txt ktlintFormat my_var [1, 2]"
     assert pronunciations.apply_pronunciations(sample, global_path=dict_file) == sample
 
 

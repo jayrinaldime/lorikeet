@@ -56,9 +56,13 @@ def apply_pronunciations(
         if rules is None:
             rules = loaded_rules
 
+    skip_lower = frozenset(w.lower() for w in entries) if entries else frozenset()
     for rule_name, rule_fn in RULE_FUNCS:
         if rules.get(rule_name, DEFAULT_RULES.get(rule_name, False)):
-            text = rule_fn(text)
+            if rule_name == "code_identifiers":
+                text = rule_fn(text, skip_lower=skip_lower)
+            else:
+                text = rule_fn(text)
 
     if entries:
         lower_entries = {w.lower(): say for w, say in entries.items()}

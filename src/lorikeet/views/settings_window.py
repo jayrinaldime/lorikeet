@@ -574,13 +574,16 @@ class SettingsWindow:
             _label("Built-in normalization rules", (20, 328, 260, 20), bold=True)
         )
         self._pron_rule_checkboxes: dict[str, NSButton] = {}
+        num_rule_rows = max(1, (len(self._pronunciation_rule_labels) + 1) // 2)
+        row_step = 22 if num_rule_rows > 3 else 24
+        top_cb_y = 304 if num_rule_rows > 3 else 302
         for idx, (rule_key, label) in enumerate(
             self._pronunciation_rule_labels.items()
         ):
             row = idx // 2
             col = idx % 2
             x = 20 if col == 0 else 235
-            y = 302 - row * 24
+            y = top_cb_y - row * row_step
             cb = NSButton.alloc().initWithFrame_(NSMakeRect(x, y, 205, 20))
             cb.setButtonType_(NSButtonTypeSwitch)
             cb.setTitle_(label)
@@ -592,19 +595,27 @@ class SettingsWindow:
             self._pron_rule_checkboxes[rule_key] = cb
             view.addSubview_(cb)
 
-        view.addSubview_(_separator((20, 244, 420, 1)))
+        sep_y = top_cb_y - (num_rule_rows - 1) * row_step - 10
+        view.addSubview_(_separator((20, sep_y, 420, 1)))
 
-        view.addSubview_(_label("Custom dictionary", (20, 214, 220, 22), bold=True))
-        open_btn = NSButton.alloc().initWithFrame_(NSMakeRect(340, 212, 100, 26))
+        dict_header_y = sep_y - 28
+        view.addSubview_(
+            _label("Custom dictionary", (20, dict_header_y, 220, 22), bold=True)
+        )
+        open_btn = NSButton.alloc().initWithFrame_(
+            NSMakeRect(340, dict_header_y - 2, 100, 26)
+        )
         open_btn.setTitle_("Open YAML…")
         open_btn.setBezelStyle_(NSBezelStyleRounded)
         self._keep_button_target(open_btn, self._handle_open_pron_file)
         view.addSubview_(open_btn)
 
-        scroll = NSScrollView.alloc().initWithFrame_(NSMakeRect(20, 102, 420, 104))
+        scroll_h = max(60, (dict_header_y - 6) - 102)
+        self._pron_scroll_h = scroll_h
+        scroll = NSScrollView.alloc().initWithFrame_(NSMakeRect(20, 102, 420, scroll_h))
         scroll.setHasVerticalScroller_(True)
         scroll.setBorderType_(1)  # NSLineBorder
-        doc = _FlippedView.alloc().initWithFrame_(NSMakeRect(0, 0, 404, 104))
+        doc = _FlippedView.alloc().initWithFrame_(NSMakeRect(0, 0, 404, scroll_h))
         scroll.setDocumentView_(doc)
         self._pron_scroll = scroll
         self._pron_doc = doc
@@ -754,12 +765,13 @@ class SettingsWindow:
             sub.removeFromSuperview()
         self._pron_targets.clear()
 
+        min_h = getattr(self, "_pron_scroll_h", 104)
         if not sig:
-            self._pron_doc.setFrameSize_((404, 104))
+            self._pron_doc.setFrameSize_((404, min_h))
             self._pron_doc.addSubview_(
                 _label(
                     "No custom pronunciations yet. Add one below or open the YAML file.",
-                    (12, 38, 380, 28),
+                    (12, max(16, (min_h - 28) // 2), 380, 28),
                     size=12.0,
                     color=NSColor.secondaryLabelColor(),
                     wraps=True,
@@ -768,7 +780,7 @@ class SettingsWindow:
             return
 
         row_h = 28
-        total_h = max(104, len(sig) * row_h + 8)
+        total_h = max(min_h, len(sig) * row_h + 8)
         self._pron_doc.setFrameSize_((404, total_h))
 
         y = 4
